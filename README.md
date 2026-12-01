@@ -377,6 +377,33 @@ TEST_REDIS_URL=redis://localhost:6379/1
 CI does this automatically (see `.github/workflows/ci.yml`) for every pull request to
 `main`; there the database already exists, so the script only applies migrations.
 
+### Seeing what each test sends and receives
+
+While the suite runs, every request it makes is printed with the data sent and the
+response that came back:
+
+```
+HTTP -> POST /api/v1/auth/otp/request
+     headers: content-type: application/json
+     body: {"phone":"9876543210","purpose":"LOGIN"}
+HTTP <- 200 {"success":true,"data":{"devOtp":"123456","expiresIn":300}}
+```
+
+The log is on by default. To get the quiet output, switch it off with `TEST_HTTP_LOG`:
+
+```powershell
+$env:TEST_HTTP_LOG="off"; npm test    # PowerShell
+```
+
+```bash
+TEST_HTTP_LOG=off npm test            # bash, macOS, Linux
+```
+
+`off` also accepts `0`, `false` and `no`. Long bodies are cut at 4,000 characters,
+bearer tokens are shortened, and a PDF or binary response is shown by its size. The
+logger is one shared helper, `tests/http-log.ts`, used by `api()` in `tests/helpers.ts`,
+so it covers every test without any per-test code.
+
 Covered: OTP request/verify, cooldown and rate limiting, OTP expiry and attempt limits,
 sign-up rules (account type, admin rejection), blocked-account login refusal, profile update and
 GST validation, address and project-site CRUD with ownership isolation, the admin block/unblock
