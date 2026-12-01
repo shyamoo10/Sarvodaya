@@ -3,12 +3,15 @@ import request from 'supertest';
 import { AccountType } from '@prisma/client';
 import { createApp } from '../src/app';
 import { prisma } from '../src/lib/prisma';
+import { withHttpLog } from './http-log';
 
 export const app: Express = createApp();
 export const TEST_OTP = '123456';
 export const API = '/api/v1';
 
-export const api = (): ReturnType<typeof request> => request(app);
+// Every request made in the tests goes through here, so the terminal shows the
+// data sent and the response that came back for each call.
+export const api = (): ReturnType<typeof request> => withHttpLog(request(app));
 
 type SignUpOptions = {
   accountType?: AccountType;
