@@ -1,13 +1,16 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeEach } from 'vitest';
+import { resolveTestDatabaseUrl, resolveTestRedisUrl } from './test-env';
 
 // These defaults exist so `npm test` works on a fresh machine and in CI.
 // Real secrets are never committed: CI sets its own throwaway values.
 process.env.NODE_ENV = 'test';
-process.env.DATABASE_URL ??=
-  'postgresql://sarvodaya:sarvodaya@localhost:5432/sarvodaya_test?schema=public';
-process.env.REDIS_URL ??= 'redis://localhost:6379/1';
+// The suite empties every table before each test, so the credentials from .env are
+// reused with the database name forced to sarvodaya_test: it can never touch the
+// development data. scripts/prepare-test-db.ts creates that database on first run.
+process.env.DATABASE_URL = resolveTestDatabaseUrl();
+process.env.REDIS_URL = resolveTestRedisUrl();
 process.env.JWT_SECRET ??= 'test-jwt-secret-that-is-long-enough-1234';
 process.env.JWT_EXPIRES_IN ??= '30d';
 process.env.OTP_HASH_SECRET ??= 'test-otp-hash-secret-that-is-long-enough';
