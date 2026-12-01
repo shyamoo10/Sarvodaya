@@ -122,12 +122,14 @@ npm run seed                   # admin, sample customer/contractor, categories a
 npm run dev                    # http://localhost:3000
 ```
 
-Create the databases first, for example:
+Create the application database first:
 
 ```bash
 createdb sarvodaya
-createdb sarvodaya_test
 ```
+
+The test database (`sarvodaya_test`) is created for you the first time you run
+`npm test`, together with its tables.
 
 ## Environment variables
 
@@ -352,15 +354,55 @@ npm test
 ```
 
 The suite runs against a **real** PostgreSQL database and a real Redis, using
-`TEST`-style throwaway settings and truncating tables between tests. Defaults:
+`TEST`-style throwaway settings and truncating tables between tests.
+
+`npm test` prepares everything itself first, through the `pretest` script
+(`scripts/prepare-test-db.ts`), which:
+
+- creates the `sarvodaya_test` database when the server does not have it yet,
+- applies the migrations to it, and
+- confirms Redis answers, failing with a one-line message if it does not.
+
+Only PostgreSQL and Redis have to be running beforehand; the database itself needs no
+manual setup. The connection details come from `.env`: the host, port, user and
+password of `DATABASE_URL` are reused with the database name forced to
+`sarvodaya_test`, so the suite can never truncate your development data. To point it
+at a different server, set `TEST_DATABASE_URL` and `TEST_REDIS_URL`:
 
 ```
-DATABASE_URL=postgresql://sarvodaya:sarvodaya@localhost:5432/sarvodaya_test?schema=public
-REDIS_URL=redis://localhost:6379/1
+TEST_DATABASE_URL=postgresql://sarvodaya:sarvodaya@localhost:5432/sarvodaya_test?schema=public
+TEST_REDIS_URL=redis://localhost:6379/1
 ```
 
-Override them with environment variables if your local services differ. CI does this
-automatically (see `.github/workflows/ci.yml`) for every pull request to `main`.
+CI does this automatically (see `.github/workflows/ci.yml`) for every pull request to
+`main`; there the database already exists, so the script only applies migrations.
+
+### Seeing what each test sends and receives
+
+While the suite runs, every request it makes is printed with the data sent and the
+response that came back:
+
+```
+HTTP -> POST /api/v1/auth/otp/request
+     headers: content-type: application/json
+     body: {"phone":"9876543210","purpose":"LOGIN"}
+HTTP <- 200 {"success":true,"data":{"devOtp":"123456","expiresIn":300}}
+```
+
+The log is on by default. To get the quiet output, switch it off with `TEST_HTTP_LOG`:
+
+```powershell
+$env:TEST_HTTP_LOG="off"; npm test    # PowerShell
+```
+
+```bash
+TEST_HTTP_LOG=off npm test            # bash, macOS, Linux
+```
+
+`off` also accepts `0`, `false` and `no`. Long bodies are cut at 4,000 characters,
+bearer tokens are shortened, and a PDF or binary response is shown by its size. The
+logger is one shared helper, `tests/http-log.ts`, used by `api()` in `tests/helpers.ts`,
+so it covers every test without any per-test code.
 
 Covered: OTP request/verify, cooldown and rate limiting, OTP expiry and attempt limits,
 sign-up rules (account type, admin rejection), blocked-account login refusal, profile update and
