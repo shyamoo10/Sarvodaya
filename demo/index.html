@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sarvodaya API — local demo</title>
+<style>
+  :root {
+    --ink: #1f2430;
+    --muted: #5b6472;
+    --line: #dfe3ea;
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --accent: #1d4ed8;
+    --good: #15803d;
+    --bad: #b91c1c;
+    --warn: #b45309;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  header {
+    padding: 18px 24px 10px;
+  }
+  header h1 { margin: 0 0 4px; font-size: 20px; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  .test-banner {
+    margin: 12px 24px 0;
+    padding: 9px 14px;
+    border-radius: 8px;
+    background: #fff4e5;
+    border: 1px solid #f0c48a;
+    color: #7c3f00;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 400px;
+    gap: 18px;
+    padding: 16px 24px 40px;
+    align-items: start;
+  }
+  @media (max-width: 1100px) {
+    main { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px 16px 16px;
+    margin-bottom: 14px;
+  }
+  .card h2 {
+    margin: 0 0 10px;
+    font-size: 15px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .step-no {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  label { font-size: 13px; color: var(--muted); }
+  input[type="text"], input[type="number"], select {
+    padding: 7px 9px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    font: inherit;
+    font-size: 13px;
+    background: #fff;
+    min-width: 0;
+  }
+  input[type="text"] { flex: 1 1 160px; }
+  button {
+    padding: 7px 12px;
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    color: #fff;
+    border-radius: 6px;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  button.secondary { background: #fff; color: var(--accent); }
+  button.small { padding: 4px 8px; font-size: 12px; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .hint { font-size: 12px; color: var(--muted); }
+  .notice { font-size: 13px; margin: 6px 0 0; }
+  .notice.error { color: var(--bad); }
+  .notice.ok { color: var(--good); }
+  .notice.warn { color: var(--warn); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .charges { margin: 8px 0 0; font-size: 13px; }
+  .charges div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+  .charges .total { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 6px; font-weight: 700; }
+  .order-meta { display: grid; grid-template-columns: 170px 1fr; gap: 6px 10px; font-size: 13px; }
+  .order-meta dt { color: var(--muted); }
+  .order-meta dd { margin: 0; font-weight: 600; }
+  .timeline { margin: 10px 0 0; padding-left: 18px; font-size: 13px; }
+  .timeline li { margin-bottom: 4px; }
+  aside.log-panel {
+    background: #10141c;
+    border-radius: 10px;
+    padding: 12px;
+    color: #d6e2f0;
+    position: sticky;
+    top: 12px;
+    max-height: calc(100vh - 24px);
+    display: flex;
+    flex-direction: column;
+  }
+  aside.log-panel h2 { margin: 0 0 8px; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: #93a4bb; }
+  #apiLog {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    overflow-y: auto;
+    flex: 1;
+  }
+  .log-entry { border-bottom: 1px solid #26303f; padding: 6px 0; }
+  .log-entry .line1 { display: flex; justify-content: space-between; gap: 8px; }
+  .log-entry .path { color: #e8eef7; word-break: break-all; }
+  .log-entry .status { font-weight: 700; white-space: nowrap; }
+  .status.s2 { color: #4ade80; }
+  .status.s4 { color: #fbbf24; }
+  .status.s5 { color: #f87171; }
+  .log-entry .detail { color: #9db0c7; word-break: break-word; margin-top: 2px; }
+  .log-entry .ms { color: #64748b; }
+  .empty { color: var(--muted); font-size: 13px; font-style: italic; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sarvodaya backend — local demo walkthrough</h1>
+  <p>Every action below is a real request to this server at <code>/api/v1</code>. Nothing is mocked in the browser.</p>
+</header>
+<div class="test-banner">
+  TEST MODE — no real money. Razorpay is in test mode, the OTP is the fixed development OTP,
+  and no SMS or WhatsApp message is ever sent.
+</div>
+
+<main>
+  <div>
+    <!-- 1. LOGIN -->
+    <section class="card">
+      <h2><span class="step-no">1</span> Login with phone + OTP</h2>
+      <div class="row">
+        <label for="phone">Phone</label>
+        <input id="phone" type="text" value="9876543210" />
+        <button id="btnRequestOtp">Request OTP</button>
+      </div>
+      <div class="row">
+        <label for="otp">OTP</label>
+        <input id="otp" type="text" value="123456" />
+        <button id="btnVerifyOtp">Verify &amp; sign in</button>
+      </div>
+      <p class="hint">Development mode returns the fixed OTP; the server logs it too. It is disabled when NODE_ENV=production.</p>
+      <p class="notice" id="loginNotice"></p>
+    </section>
+
+    <!-- 2. PRODUCTS -->
+    <section class="card">
+      <h2><span class="step-no">2</span> Products</h2>
+      <div class="row">
+        <input id="search" type="text" placeholder="Search: cement, TMT, paint…" />
+        <button id="btnSearch">Search</button>
+      </div>
+      <div id="products"><p class="empty">Sign in, then search the catalogue.</p></div>
+    </section>
+
+    <!-- 3. CART -->
+    <section class="card">
+      <h2><span class="step-no">3</span> Cart and charges</h2>
+      <div class="row">
+        <button class="secondary" id="btnCart">Refresh cart</button>
+        <button class="secondary" id="btnClearCart">Clear cart</button>
+      </div>
+      <div id="cart"><p class="empty">The cart is stored on the server, not in this page.</p></div>
+    </section>
+
+    <!-- 4. ADDRESS AND CHECKOUT -->
+    <section class="card">
+      <h2><span class="step-no">4</span> Delivery address and checkout</h2>
+      <div class="row">
+        <label for="address">Address</label>
+        <select id="address"><option value="">Sign in to load addresses</option></select>
+        <button class="secondary" id="btnAddresses">Reload</button>
+        <button class="secondary" id="btnAddAddress">Add demo address</button>
+      </div>
+      <div class="row">
+        <label for="paymentMethod">Payment</label>
+        <select id="paymentMethod">
+          <option value="CASH_ON_DELIVERY">Cash on delivery</option>
+          <option value="ONLINE">Online (Razorpay test mode)</option>
+        </select>
+        <button id="btnPlaceOrder">Place order</button>
+      </div>
+      <p class="hint">Each attempt sends a fresh <code>Idempotency-Key</code>, so a double tap cannot create two orders.</p>
+      <p class="notice" id="checkoutNotice"></p>
+    </section>
+
+    <!-- 5. ONLINE PAYMENT -->
+    <section class="card">
+      <h2><span class="step-no">5</span> Online payment</h2>
+      <div class="row">
+        <button id="btnPay" disabled>Pay online</button>
+        <span class="hint" id="payHint">Place an ONLINE order first.</span>
+      </div>
+      <p class="notice" id="paymentNotice"></p>
+    </section>
+
+    <!-- 6. ORDER VIEW -->
+    <section class="card">
+      <h2><span class="step-no">6</span> Order view</h2>
+      <div class="row">
+        <button class="secondary" id="btnOrder" disabled>Refresh order</button>
+        <button class="secondary" id="btnInvoice" disabled>Open invoice PDF</button>
+      </div>
+      <div id="order"><p class="empty">No order yet.</p></div>
+    </section>
+
+    <!-- 7. ADMIN -->
+    <section class="card">
+      <h2><span class="step-no">7</span> Admin panel (seeded admin)</h2>
+      <div class="row">
+        <label for="adminPhone">Admin phone</label>
+        <input id="adminPhone" type="text" value="9999999999" />
+        <button id="btnAdminLogin">Sign in as admin</button>
+        <button class="secondary" id="btnAdminOrders">Load orders</button>
+      </div>
+      <p class="hint">Admin accounts exist only through <code>npm run seed</code>; nobody can sign up as an admin.</p>
+      <p class="notice" id="adminNotice"></p>
+      <div id="adminOrders"></div>
+    </section>
+  </div>
+
+  <aside class="log-panel">
+    <h2>API log</h2>
+    <div id="apiLog"><p class="empty" style="color:#64748b">Each request appears here with its path, status and key fields.</p></div>
+  </aside>
+</main>
+
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var API = '/api/v1';
+  var state = { token: null, adminToken: null, cart: null, order: null };
+
+  function $(id) { return document.getElementById(id); }
+
+  function money(paise) {
+    if (typeof paise !== 'number') return '—';
+    return '₹' + (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function say(id, message, kind) {
+    var el = $(id);
+    el.textContent = message || '';
+    el.className = 'notice' + (kind ? ' ' + kind : '');
+  }
+
+  /** Summarises a response without ever printing a token. */
+  function summarize(payload) {
+    if (!payload) return '';
+    if (payload.success === false) {
+      var error = payload.error || {};
+      return (error.code || 'ERROR') + ': ' + (error.message || '');
+    }
+    var data = payload.data;
+    if (Array.isArray(data)) {
+      return data.length + ' item(s)' + (payload.meta ? ' · total ' + payload.meta.total : '');
+    }
+    if (data && typeof data === 'object') {
+      var keys = ['orderNumber', 'status', 'paymentStatus', 'grandTotalPaise', 'amountPaise',
+        'amountDuePaise', 'razorpayOrderId', 'received', 'matched', 'ignored', 'alreadyPaid',
+        'alreadyVerified', 'user', 'accessToken'];
+      var picked = {};
+      var any = false;
+      keys.forEach(function (key) {
+        if (key in data) {
+          any = true;
+          picked[key] = key === 'accessToken' ? '***' : data[key];
+        }
+      });
+      if (any) return JSON.stringify(picked);
+      return JSON.stringify(data).slice(0, 160);
+    }
+    return String(data == null ? '' : data);
+  }
+
+  function log(method, path, status, detail, ms) {
+    var box = $('apiLog');
+    var empty = box.querySelector('.empty');
+    if (empty) box.removeChild(empty);
+
+    var entry = document.createElement('div');
+    entry.className = 'log-entry';
+    var cls = status >= 500 ? 's5' : status >= 400 ? 's4' : 's2';
+    entry.innerHTML =
+      '<div class="line1"><span class="path"></span>' +
+      '<span class="status ' + cls + '">' + status + '</span></div>' +
+      '<div class="detail"></div><div class="ms">' + (ms == null ? '' : ms + ' ms') + '</div>';
+    entry.querySelector('.path').textContent = method + ' ' + path;
+    entry.querySelector('.detail').textContent = detail || '';
+    box.insertBefore(entry, box.firstChild);
+  }
+
+  /**
+   * One fetch wrapper for the whole page: adds the bearer token, logs the path,
+   * the status code and the interesting response fields.
+   */
+  function callApi(method, path, options) {
+    options = options || {};
+    var headers = {};
+    var token = options.token === undefined ? state.token : options.token;
+    if (options.body) headers['content-type'] = 'application/json';
+    if (token) headers.authorization = 'Bearer ' + token;
+    if (options.headers) {
+      Object.keys(options.headers).forEach(function (key) { headers[key] = options.headers[key]; });
+    }
+
+    var started = window.performance ? performance.now() : Date.now();
+    return fetch(API + path, {
+      method: method,
+      headers: headers,
+      body: options.body ? JSON.stringify(options.body) : undefined
+    }).then(function (response) {
+      var ms = Math.round((window.performance ? performance.now() : Date.now()) - started);
+      if (options.raw) {
+        log(method, path, response.status, response.headers.get('content-type') || '', ms);
+        return { response: response, ms: ms };
+      }
+      return response.text().then(function (text) {
+        var payload = null;
+        try { payload = text ? JSON.parse(text) : null; } catch (e) { payload = { raw: text }; }
+        log(method, path, response.status, summarize(payload), ms);
+        if (!response.ok) {
+          var error = new Error((payload && payload.error && payload.error.message) || ('HTTP ' + response.status));
+          error.payload = payload;
+          error.status = response.status;
+          throw error;
+        }
+        return payload;
+      });
+    });
+  }
+
+  function handleError(noticeId, error) {
+    var code = error.payload && error.payload.error ? error.payload.error.code : '';
+    say(noticeId, (code ? code + ' — ' : '') + error.message, 'error');
+  }
+
+  // ---------------------------------------------------------------- 1. login
+  $('btnRequestOtp').addEventListener('click', function () {
+    say('loginNotice', 'Requesting OTP…');
+    callApi('POST', '/auth/otp/request', { body: { phone: $('phone').value.trim() }, token: null })
+      .then(function (payload) {
+        var otp = payload.data && payload.data.devOtp;
+        if (otp) $('otp').value = otp;
+        say('loginNotice', 'OTP sent. ' + (otp ? 'Development OTP: ' + otp : 'Check the server log for the OTP.'), 'ok');
+      })
+      .catch(function (error) { handleError('loginNotice', error); });
+  });
+
+  $('btnVerifyOtp').addEventListener('click', function () {
+    say('loginNotice', 'Verifying…');
+    callApi('POST', '/auth/otp/verify', {
+      body: { phone: $('phone').value.trim(), otp: $('otp').value.trim() },
+      token: null
+    }).then(function (payload) {
+      state.token = payload.data.accessToken;
+      var user = payload.data.user;
+      say('loginNotice', 'Signed in as ' + user.name + ' (' + user.accountType + ').', 'ok');
+      loadAddresses();
+      refreshCart();
+      $('btnPay').disabled = !state.order;
+    }).catch(function (error) { handleError('loginNotice', error); });
+  });
+
+  // ------------------------------------------------------------- 2. products
+  function renderProducts(products) {
+    var box = $('products');
+    if (!products.length) {
+      box.innerHTML = '<p class="empty">No products matched.</p>';
+      return;
+    }
+    var html = '<table><thead><tr><th>Product</th><th>Unit</th><th class="num">Price</th><th></th></tr></thead><tbody>';
+    products.forEach(function (product) {
+      html += '<tr>' +
+        '<td>' + escapeHtml(product.name) + '<div class="hint">' + escapeHtml(product.brand) +
+        ' · ' + escapeHtml(product.sku) + (product.inStock ? '' : ' · out of stock') + '</div></td>' +
+        '<td>' + escapeHtml(product.unit) + '</td>' +
+        '<td class="num">' + money(product.pricePaise) + '</td>' +
+        '<td><button class="small" data-product="' + product.id + '"' + (product.inStock ? '' : ' disabled') +
+        '>Add to cart</button></td>' +
+        '</tr>';
+    });
+    html += '</tbody></table>';
+    box.innerHTML = html;
+
+    Array.prototype.forEach.call(box.querySelectorAll('button[data-product]'), function (button) {
+      button.addEventListener('click', function () {
+        callApi('POST', '/cart/items', { body: { productId: button.getAttribute('data-product'), quantity: 1 } })
+          .then(function (payload) { renderCart(payload.data); })
+          .catch(function (error) { handleError('checkoutNotice', error); });
+      });
+    });
+  }
+
+  function loadProducts() {
+    var search = $('search').value.trim();
+    var path = '/products?limit=8' + (search ? '&search=' + encodeURIComponent(search) : '');
+    callApi('GET', path).then(function (payload) { renderProducts(payload.data); })
+      .catch(function (error) { handleError('checkoutNotice', error); });
+  }
+
+  $('btnSearch').addEventListener('click', loadProducts);
+  $('search').addEventListener('keydown', function (event) { if (event.key === 'Enter') loadProducts(); });
+
+  // ----------------------------------------------------------------- 3. cart
+  function renderCart(cart) {
+    state.cart = cart;
+    var box = $('cart');
+    if (!cart || !cart.items.length) {
+      box.innerHTML = '<p class="empty">Cart is empty. Add a product above.</p>';
+      return;
+    }
+
+    var html = '<table><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Line total</th></tr></thead><tbody>';
+    cart.items.forEach(function (item) {
+      html += '<tr><td>' + escapeHtml(item.name) + '<div class="hint">' + escapeHtml(item.sku) +
+        ' · ' + money(item.unitPricePaise) + ' per ' + escapeHtml(item.unit) + '</div></td>' +
+        '<td class="num">' + item.quantity + '</td>' +
+        '<td class="num">' + money(item.lineTotalPaise) + '</td></tr>';
+    });
+    html += '</tbody></table><div class="charges">';
+    cart.charges.forEach(function (charge) {
+      var label = escapeHtml(charge.label);
+      if (charge.amountToAvoidChargePaise) {
+        label += ' <span class="hint">(add ' + money(charge.amountToAvoidChargePaise) + ' more to avoid this)</span>';
+      }
+      html += '<div><span>' + label + '</span><span>' + money(charge.amountPaise) + '</span></div>';
+    });
+    html += '<div class="total"><span>Grand total</span><span>' + money(cart.grandTotalPaise) + '</span></div></div>';
+
+    if (cart.requiresDeliveryAddress) {
+      html += '<p class="notice warn">Choose a delivery address: the distance charge is not in the total yet.</p>';
+    }
+    if (cart.delivery) {
+      html += '<p class="hint">Delivering to pincode ' + escapeHtml(cart.delivery.pincode) + ' · ' +
+        cart.delivery.distanceKm + ' km from the shop' +
+        (cart.delivery.isFreeDelivery ? ' · free delivery' : '') + '</p>';
+    }
+    box.innerHTML = html;
+  }
+
+  function refreshCart() {
+    if (!state.token) return;
+    callApi('GET', '/cart').then(function (payload) { renderCart(payload.data); })
+      .catch(function (error) { handleError('checkoutNotice', error); });
+  }
+
+  $('btnCart').addEventListener('click', refreshCart);
+  $('btnClearCart').addEventListener('click', function () {
+    callApi('DELETE', '/cart').then(function (payload) { renderCart(payload.data); })
+      .catch(function (error) { handleError('checkoutNotice', error); });
+  });
+
+  // ------------------------------------------------- 4. address and checkout
+  function loadAddresses() {
+    if (!state.token) return;
+    callApi('GET', '/me/addresses').then(function (payload) {
+      var select = $('address');
+      select.innerHTML = '';
+      if (!payload.data.length) {
+        select.innerHTML = '<option value="">No address saved — use “Add demo address”</option>';
+        return;
+      }
+      payload.data.forEach(function (address) {
+        var option = document.createElement('option');
+        option.value = address.id;
+        option.textContent = address.label + ' — ' + address.line1 + ', ' + address.city + ' ' + address.pincode;
+        if (address.isDefault) option.selected = true;
+        select.appendChild(option);
+      });
+    }).catch(function (error) { handleError('checkoutNotice', error); });
+  }
+
+  $('btnAddresses').addEventListener('click', loadAddresses);
+
+  $('btnAddAddress').addEventListener('click', function () {
+    callApi('POST', '/me/addresses', {
+      body: {
+        label: 'Demo site',
+        contactName: 'Demo User',
+        contactPhone: $('phone').value.trim(),
+        line1: '12, Shivaji Nagar',
+        city: 'Pune',
+        state: 'Maharashtra',
+        pincode: '411005',
+        isDefault: true
+      }
+    }).then(function () { loadAddresses(); refreshCart(); })
+      .catch(function (error) { handleError('checkoutNotice', error); });
+  });
+
+  $('btnPlaceOrder').addEventListener('click', function () {
+    var addressId = $('address').value;
+    if (!state.token) { say('checkoutNotice', 'Sign in first.', 'error'); return; }
+    if (!addressId) { say('checkoutNotice', 'Choose or add a delivery address.', 'error'); return; }
+
+    say('checkoutNotice', 'Placing the order…');
+    var key = (window.crypto && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : 'demo-' + Date.now() + '-' + Math.round(Math.random() * 1e6);
+
+    callApi('POST', '/orders', {
+      body: { addressId: addressId, paymentMethod: $('paymentMethod').value },
+      headers: { 'Idempotency-Key': key }
+    }).then(function (payload) {
+      state.order = payload.data;
+      say('checkoutNotice', 'Order ' + payload.data.orderNumber + ' placed for ' + money(payload.data.money.grandTotalPaise) + '.', 'ok');
+      renderOrder(payload.data);
+      var online = payload.data.payment.method === 'ONLINE';
+      $('btnPay').disabled = !online;
+      $('payHint').textContent = online
+        ? 'The order is waiting for an online payment.'
+        : 'This order is cash on delivery: the admin records the cash in step 7.';
+      refreshCart();
+    }).catch(function (error) { handleError('checkoutNotice', error); });
+  });
+
+  // ------------------------------------------------------ 5. online payment
+  function verifyPayment(response) {
+    say('paymentNotice', 'Verifying the payment with the server…');
+    callApi('POST', '/payments/razorpay/verify', {
+      body: {
+        razorpayOrderId: response.razorpay_order_id,
+        razorpayPaymentId: response.razorpay_payment_id,
+        razorpaySignature: response.razorpay_signature
+      }
+    }).then(function (payload) {
+      state.order = payload.data.order;
+      renderOrder(payload.data.order);
+      say('paymentNotice', 'Payment verified. Status: ' + payload.data.order.payment.status + '.', 'ok');
+      $('btnPay').disabled = true;
+    }).catch(function (error) {
+      handleError('paymentNotice', error);
+      $('btnPay').disabled = false;
+      $('payHint').textContent = 'Nothing was marked paid. You can retry the same order.';
+    });
+  }
+
+  $('btnPay').addEventListener('click', function () {
+    if (!state.order) return;
+    say('paymentNotice', 'Creating the Razorpay order…');
+
+    callApi('POST', '/orders/' + state.order.id + '/payments/online').then(function (payload) {
+      var intent = payload.data;
+
+      if (typeof window.Razorpay !== 'function') {
+        say('paymentNotice', 'Razorpay Checkout could not load (offline or blocked). The API intent exists — use npm run webhook:captured to finish the demo.', 'warn');
+        return;
+      }
+
+      var checkout = new window.Razorpay({
+        key: intent.keyId,
+        order_id: intent.razorpayOrderId,
+        amount: intent.amountPaise,
+        currency: intent.currency,
+        name: 'Sarvodaya Hardware',
+        description: 'Order ' + intent.orderNumber,
+        handler: verifyPayment,
+        theme: { color: '#1d4ed8' }
+      });
+
+      checkout.on('payment.failed', function (response) {
+        var description = response && response.error && response.error.description;
+        say('paymentNotice', 'Payment failed: ' + (description || 'unknown reason') + '. The order is still unpaid — retry with the button above.', 'error');
+        $('btnPay').disabled = false;
+        $('payHint').textContent = 'Retry payment: the same order and the same Razorpay order are reused.';
+      });
+
+      say('paymentNotice', 'Razorpay Checkout opened for ' + money(intent.amountPaise) + ' (test mode).', 'ok');
+      checkout.open();
+    }).catch(function (error) { handleError('paymentNotice', error); });
+  });
+
+  // ------------------------------------------------------------ 6. order view
+  function renderOrder(order) {
+    var box = $('order');
+    var payment = order.payment;
+    var html = '<dl class="order-meta">' +
+      '<dt>Order</dt><dd>' + escapeHtml(order.orderNumber) + '</dd>' +
+      '<dt>Status</dt><dd>' + escapeHtml(order.status) + '</dd>' +
+      '<dt>Payment</dt><dd>' + escapeHtml(payment.methodLabel) + ' · ' + escapeHtml(payment.status) + '</dd>' +
+      '<dt>Paid / due</dt><dd>' + money(payment.amountPaidPaise) + ' paid · ' + money(payment.amountDuePaise) + ' due</dd>' +
+      '<dt>Grand total</dt><dd>' + money(order.money.grandTotalPaise) + '</dd>' +
+      '<dt>Delivery to</dt><dd>' + escapeHtml(order.delivery.contactName) + ', ' +
+        escapeHtml(order.delivery.line1) + ', ' + escapeHtml(order.delivery.city) + ' ' +
+        escapeHtml(order.delivery.pincode) + '</dd>' +
+      '</dl>';
+
+    html += '<ul class="timeline">';
+    order.timeline.forEach(function (change) {
+      html += '<li><strong>' + escapeHtml(change.toStatus) + '</strong>' +
+        (change.note ? ' — ' + escapeHtml(change.note) : '') +
+        '<span class="hint"> ' + new Date(change.at).toLocaleString('en-IN') + '</span></li>';
+    });
+    html += '</ul>';
+
+    box.innerHTML = html;
+    $('btnOrder').disabled = false;
+    $('btnInvoice').disabled = false;
+  }
+
+  $('btnOrder').addEventListener('click', function () {
+    if (!state.order) return;
+    callApi('GET', '/orders/' + state.order.id).then(function (payload) {
+      state.order = payload.data;
+      renderOrder(payload.data);
+    }).catch(function (error) { handleError('checkoutNotice', error); });
+  });
+
+  $('btnInvoice').addEventListener('click', function () {
+    if (!state.order) return;
+    callApi('GET', '/orders/' + state.order.id + '/invoice', { raw: true }).then(function (result) {
+      if (!result.response.ok) {
+        say('checkoutNotice', 'Invoice request failed with ' + result.response.status, 'error');
+        return;
+      }
+      return result.response.blob().then(function (blob) {
+        var url = URL.createObjectURL(blob);
+        window.open(url, '_blank');
+        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+        say('checkoutNotice', 'Invoice PDF opened (' + Math.round(blob.size / 1024) + ' KB).', 'ok');
+      });
+    }).catch(function (error) { handleError('checkoutNotice', error); });
+  });
+
+  // ---------------------------------------------------------------- 7. admin
+  $('btnAdminLogin').addEventListener('click', function () {
+    var phone = $('adminPhone').value.trim();
+    say('adminNotice', 'Signing in as the admin…');
+    callApi('POST', '/auth/otp/request', { body: { phone: phone }, token: null })
+      .then(function () {
+        return callApi('POST', '/auth/otp/verify', {
+          body: { phone: phone, otp: '123456' },
+          token: null
+        });
+      })
+      .then(function (payload) {
+        state.adminToken = payload.data.accessToken;
+        say('adminNotice', 'Signed in as ' + payload.data.user.name + '.', 'ok');
+        loadAdminOrders();
+      })
+      .catch(function (error) { handleError('adminNotice', error); });
+  });
+
+  var NEXT_STATUS = { CONFIRMED: 'PACKED', PACKED: 'OUT_FOR_DELIVERY', OUT_FOR_DELIVERY: 'DELIVERED' };
+
+  function loadAdminOrders() {
+    if (!state.adminToken) { say('adminNotice', 'Sign in as the admin first.', 'error'); return; }
+    callApi('GET', '/admin/orders?limit=10', { token: state.adminToken }).then(function (payload) {
+      var box = $('adminOrders');
+      if (!payload.data.length) {
+        box.innerHTML = '<p class="empty">No orders yet.</p>';
+        return;
+      }
+      var html = '<table><thead><tr><th>Order</th><th>Status</th><th class="num">Total</th><th>Actions</th></tr></thead><tbody>';
+      payload.data.forEach(function (order) {
+        var next = NEXT_STATUS[order.status];
+        html += '<tr><td>' + escapeHtml(order.orderNumber) +
+          '<div class="hint">' + escapeHtml(order.payment.methodLabel) + ' · ' + escapeHtml(order.payment.status) + '</div></td>' +
+          '<td>' + escapeHtml(order.status) + '</td>' +
+          '<td class="num">' + money(order.money.grandTotalPaise) + '</td><td>' +
+          (next ? '<button class="small" data-status="' + order.id + '" data-next="' + next + '">Mark ' + next.toLowerCase().replace(/_/g, ' ') + '</button> ' : '') +
+          (order.payment.amountDuePaise > 0
+            ? '<button class="small secondary" data-cash="' + order.id + '" data-due="' + order.payment.amountDuePaise + '">Record cash</button>'
+            : '') +
+          '</td></tr>';
+      });
+      html += '</tbody></table>';
+      box.innerHTML = html;
+
+      Array.prototype.forEach.call(box.querySelectorAll('button[data-status]'), function (button) {
+        button.addEventListener('click', function () {
+          callApi('PATCH', '/admin/orders/' + button.getAttribute('data-status') + '/status', {
+            token: state.adminToken,
+            body: { status: button.getAttribute('data-next') }
+          }).then(function (payload) {
+            say('adminNotice', 'Order ' + payload.data.orderNumber + ' is now ' + payload.data.status + '.', 'ok');
+            loadAdminOrders();
+            if (state.order && state.order.id === payload.data.id) {
+              state.order = payload.data;
+              renderOrder(payload.data);
+            }
+          }).catch(function (error) { handleError('adminNotice', error); });
+        });
+      });
+
+      Array.prototype.forEach.call(box.querySelectorAll('button[data-cash]'), function (button) {
+        button.addEventListener('click', function () {
+          var due = Number(button.getAttribute('data-due'));
+          var rupees = window.prompt('Cash received in rupees (due ' + (due / 100) + ')', String(due / 100));
+          if (rupees === null) return;
+          var amountPaise = Math.round(Number(rupees) * 100);
+          if (!amountPaise || amountPaise < 1) { say('adminNotice', 'Enter a whole rupee amount.', 'error'); return; }
+          callApi('POST', '/admin/orders/' + button.getAttribute('data-cash') + '/payments', {
+            token: state.adminToken,
+            body: { amountPaise: amountPaise, note: 'Cash at demo counter' }
+          }).then(function (payload) {
+            say('adminNotice', 'Cash recorded for ' + payload.data.orderNumber + '. Payment status: ' + payload.data.payment.status + '.', 'ok');
+            loadAdminOrders();
+          }).catch(function (error) { handleError('adminNotice', error); });
+        });
+      });
+    }).catch(function (error) { handleError('adminNotice', error); });
+  }
+
+  $('btnAdminOrders').addEventListener('click', loadAdminOrders);
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  loadProducts();
+})();
+</script>
+</body>
+</html>
