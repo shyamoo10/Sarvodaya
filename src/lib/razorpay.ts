@@ -135,6 +135,17 @@ export async function createRazorpayOrder(input: {
     );
   }
 
+  // Razorpay rejects anything below one rupee, and a fractional paise amount
+  // would be rounded by the provider. Fail here instead of at the network edge.
+  if (!Number.isInteger(input.amountPaise) || input.amountPaise < 100) {
+    throw new ApiError(
+      400,
+      ErrorCode.VALIDATION_ERROR,
+      'The amount for an online payment must be at least 100 paise',
+      { amountPaise: input.amountPaise },
+    );
+  }
+
   const auth = Buffer.from(`${env.razorpay.keyId}:${env.razorpay.keySecret}`).toString('base64');
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10_000);

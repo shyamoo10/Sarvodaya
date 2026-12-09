@@ -584,6 +584,10 @@
         return;
       }
 
+      // The handler and the modal both fire on a close, so a flag keeps the
+      // "dismissed" message from overwriting a real result.
+      var finished = false;
+
       var checkout = new window.Razorpay({
         key: intent.keyId,
         order_id: intent.razorpayOrderId,
@@ -591,11 +595,25 @@
         currency: intent.currency,
         name: 'Sarvodaya Hardware',
         description: 'Order ' + intent.orderNumber,
-        handler: verifyPayment,
+        handler: function (response) {
+          finished = true;
+          verifyPayment(response);
+        },
+        modal: {
+          // The buyer closed the sheet without paying: nothing was charged and
+          // the order stays PENDING, so the same Razorpay order can be retried.
+          ondismiss: function () {
+            if (finished) return;
+            say('paymentNotice', 'Checkout closed before the payment finished. Nothing was charged — the order is still unpaid.', 'warn');
+            $('btnPay').disabled = false;
+            $('payHint').textContent = 'Retry payment: the same order and the same Razorpay order are reused.';
+          }
+        },
         theme: { color: '#1d4ed8' }
       });
 
       checkout.on('payment.failed', function (response) {
+        finished = true;
         var description = response && response.error && response.error.description;
         say('paymentNotice', 'Payment failed: ' + (description || 'unknown reason') + '. The order is still unpaid — retry with the button above.', 'error');
         $('btnPay').disabled = false;
