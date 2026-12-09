@@ -80,6 +80,20 @@ test keys, because `checkout.js` validates the key id.
 
 ---
 
+## 1b. One login for /demo and /docs
+
+The demo page and Swagger UI share the browser's `localStorage` entry that Swagger writes
+when you press **Authorize** (`authorized`, keyed by the `bearerAuth` scheme). So you sign in
+once: authorize in Swagger and open `/demo`, or sign in on `/demo` and reload `/docs`, and the
+token is reused. On load the page checks the token's shape and expiry, then asks the server
+(`GET /api/v1/auth/me`) before it trusts it; a rejected token is dropped and the login form
+returns, as it does when a later request answers 401. A token that belongs to an admin is
+never used as the customer session — Swagger keeps it, and `/demo` asks for a customer login.
+**Sign out** on the page clears the shared entry, so Swagger is signed out too. If the browser
+blocks storage, the page still works but forgets the login on reload.
+
+---
+
 ## 2. Razorpay test mode setup
 
 1. Create a Razorpay account and switch the dashboard to **Test mode**.

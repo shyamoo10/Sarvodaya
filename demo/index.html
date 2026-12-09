@@ -146,6 +146,7 @@
   .log-entry .detail { color: #9db0c7; word-break: break-word; margin-top: 2px; }
   .log-entry .ms { color: #64748b; }
   .empty { color: var(--muted); font-size: 13px; font-style: italic; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -163,17 +164,23 @@
     <!-- 1. LOGIN -->
     <section class="card">
       <h2><span class="step-no">1</span> Login with phone + OTP</h2>
-      <div class="row">
-        <label for="phone">Phone</label>
-        <input id="phone" type="text" value="9876543210" />
-        <button id="btnRequestOtp">Request OTP</button>
+      <div class="row" id="sessionBar" hidden>
+        <span class="hint" id="sessionWho"></span>
+        <button class="secondary" id="btnSignOut">Sign out</button>
       </div>
-      <div class="row">
-        <label for="otp">OTP</label>
-        <input id="otp" type="text" value="123456" />
-        <button id="btnVerifyOtp">Verify &amp; sign in</button>
+      <div id="loginFields">
+        <div class="row">
+          <label for="phone">Phone</label>
+          <input id="phone" type="text" value="9876543210" />
+          <button id="btnRequestOtp">Request OTP</button>
+        </div>
+        <div class="row">
+          <label for="otp">OTP</label>
+          <input id="otp" type="text" value="123456" />
+          <button id="btnVerifyOtp">Verify &amp; sign in</button>
+        </div>
+        <p class="hint">Development mode returns the fixed OTP; the server logs it too. It is disabled when NODE_ENV=production.</p>
       </div>
-      <p class="hint">Development mode returns the fixed OTP; the server logs it too. It is disabled when NODE_ENV=production.</p>
       <p class="notice" id="loginNotice"></p>
     </section>
 
@@ -265,9 +272,93 @@
   'use strict';
 
   var API = '/api/v1';
-  var state = { token: null, adminToken: null, cart: null, order: null };
+  // Swagger UI (persistAuthorization) keeps its credentials in localStorage under
+  // "authorized", keyed by the security scheme name from docs/openapi.yaml. Both
+  // pages share one origin, so they can share one login.
+  var SWAGGER_STORAGE_KEY = 'authorized';
+  var SWAGGER_SCHEME = 'bearerAuth';
+  var SESSION_EXPIRED_MESSAGE = 'Session expired, please sign in again.';
+  var state = { token: null, adminToken: null, cart: null, order: null, user: null };
 
   function $(id) { return document.getElementById(id); }
+
+  // ------------------------------------------------------------ session store
+  // Storage can be blocked (privacy mode, policy). Every access is guarded, so
+  // the page still works: it just cannot remember the login between reloads.
+  function storageRead(key) {
+    try { return window.localStorage.getItem(key); } catch (error) { return null; }
+  }
+
+  function storageWrite(key, value) {
+    try { window.localStorage.setItem(key, value); return true; } catch (error) { return false; }
+  }
+
+  function storageRemove(key) {
+    try { window.localStorage.removeItem(key); } catch (error) { /* nothing to do */ }
+  }
+
+  //
+  // Observed shape after pressing Authorize in Swagger UI 5 (verified in a real
+  // browser):
+  //   {"bearerAuth":{"name":"bearerAuth","schema":{"type":"http","scheme":"bearer",
+  //    "bearerFormat":"JWT"},"value":"<token>"}}
+  // It is one object per scheme, not a list. A list is still accepted when reading,
+  // in case a Swagger version stores it that way.
+  function entryValue(entry) {
+    if (!entry) return null;
+    if (typeof entry === 'string') return entry;
+    if (Array.isArray(entry)) {
+      for (var i = 0; i < entry.length; i++) {
+        var nested = entryValue(entry[i]);
+        if (nested) return nested;
+      }
+      return null;
+    }
+    return typeof entry.value === 'string' ? entry.value : null;
+  }
+
+  /** The bearer token Swagger UI currently holds, if any. Never logged. */
+  function readSwaggerToken() {
+    var raw = storageRead(SWAGGER_STORAGE_KEY);
+    if (!raw) return null;
+    var stored;
+    try { stored = JSON.parse(raw); } catch (error) { return null; }
+    var value = entryValue(stored && stored[SWAGGER_SCHEME]);
+    if (!value || !value.trim()) return null;
+    return value.trim().replace(/^Bearer\s+/i, '');
+  }
+
+  /** Writes the token in the exact shape Swagger UI reads back after a reload. */
+  function writeSwaggerToken(token) {
+    var stored = {};
+    var raw = storageRead(SWAGGER_STORAGE_KEY);
+    if (raw) { try { stored = JSON.parse(raw) || {}; } catch (error) { stored = {}; } }
+    stored[SWAGGER_SCHEME] = {
+      name: SWAGGER_SCHEME,
+      schema: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+      value: token
+    };
+    return storageWrite(SWAGGER_STORAGE_KEY, JSON.stringify(stored));
+  }
+
+  function clearStoredToken() { storageRemove(SWAGGER_STORAGE_KEY); }
+
+  /** Reads the claims of a JWT. The browser must never verify the signature. */
+  function readJwtClaims(token) {
+    var parts = String(token || '').split('.');
+    if (parts.length !== 3) return null;
+    var payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    while (payload.length % 4) payload += '=';
+    try { return JSON.parse(window.atob(payload)); } catch (error) { return null; }
+  }
+
+  /** Three dot-separated parts, readable claims, and an exp that is still ahead. */
+  function tokenLooksUsable(token) {
+    var claims = readJwtClaims(token);
+    if (!claims) return false;
+    if (typeof claims.exp === 'number' && claims.exp * 1000 <= Date.now()) return false;
+    return true;
+  }
 
   function money(paise) {
     if (typeof paise !== 'number') return '—';
@@ -359,6 +450,10 @@
           var error = new Error((payload && payload.error && payload.error.message) || ('HTTP ' + response.status));
           error.payload = payload;
           error.status = response.status;
+          // The shared session has ended: drop it and show the login form again.
+          if (response.status === 401 && token && token === state.token && !options.skipSessionReset) {
+            expireSession();
+          }
           throw error;
         }
         return payload;
@@ -369,6 +464,76 @@
   function handleError(noticeId, error) {
     var code = error.payload && error.payload.error ? error.payload.error.code : '';
     say(noticeId, (code ? code + ' — ' : '') + error.message, 'error');
+  }
+
+  // ------------------------------------------------------------- session view
+  function showLoginForm(message) {
+    $('sessionBar').hidden = true;
+    $('loginFields').hidden = false;
+    if (message) say('loginNotice', message, 'warn');
+  }
+
+  function showSignedIn(user) {
+    $('loginFields').hidden = true;
+    $('sessionBar').hidden = false;
+    $('sessionWho').textContent = 'Signed in as ' + user.name + ' (' + user.accountType + '). This session is shared with /docs.';
+  }
+
+  /** Adopts a token as the customer session and fills steps 2 to 6. */
+  function applySession(token, user) {
+    state.token = token;
+    state.user = user;
+    showSignedIn(user);
+    loadAddresses();
+    refreshCart();
+    $('btnPay').disabled = !state.order;
+  }
+
+  /** The server rejected the token: forget it, everywhere, and ask to sign in. */
+  function expireSession() {
+    state.token = null;
+    state.user = null;
+    clearStoredToken();
+    showLoginForm(SESSION_EXPIRED_MESSAGE);
+  }
+
+  /**
+   * Runs on every load. A token saved by Swagger UI (or by an earlier visit here)
+   * is used only after the server accepts it and confirms the role is a customer.
+   */
+  function restoreSession() {
+    var token = readSwaggerToken();
+    if (!token) { showLoginForm(''); return Promise.resolve(); }
+    if (!tokenLooksUsable(token)) {
+      clearStoredToken();
+      showLoginForm('The saved login is not a valid token. Please sign in again.');
+      return Promise.resolve();
+    }
+
+    return callApi('GET', '/auth/me', { token: token, skipSessionReset: true })
+      .then(function (payload) {
+        var user = payload.data;
+        if (!user || !user.accountType) {
+          clearStoredToken();
+          showLoginForm('');
+          return;
+        }
+        if (user.accountType === 'ADMIN') {
+          // An admin token is not a customer session. Keep it for Swagger, but
+          // do not use it here: the shop needs a customer account.
+          showLoginForm('Swagger holds an admin session. Sign in here as a customer.');
+          return;
+        }
+        applySession(token, user);
+      })
+      .catch(function (error) {
+        if (error.status === 401) {
+          clearStoredToken();
+          showLoginForm(SESSION_EXPIRED_MESSAGE);
+          return;
+        }
+        showLoginForm('The saved login could not be checked. Please sign in.');
+      });
   }
 
   // ---------------------------------------------------------------- 1. login
@@ -389,13 +554,37 @@
       body: { phone: $('phone').value.trim(), otp: $('otp').value.trim() },
       token: null
     }).then(function (payload) {
-      state.token = payload.data.accessToken;
+      var token = payload.data.accessToken;
       var user = payload.data.user;
-      say('loginNotice', 'Signed in as ' + user.name + ' (' + user.accountType + ').', 'ok');
-      loadAddresses();
-      refreshCart();
-      $('btnPay').disabled = !state.order;
+      var saved = writeSwaggerToken(token);
+      applySession(token, user);
+      say(
+        'loginNotice',
+        'Signed in as ' + user.name + ' (' + user.accountType + ').' +
+          (saved ? ' Swagger will use this session after a reload.' : ' Storage is blocked, so this session ends when the page is reloaded.'),
+        'ok'
+      );
     }).catch(function (error) { handleError('loginNotice', error); });
+  });
+
+  $('btnSignOut').addEventListener('click', function () {
+    var stored = readSwaggerToken();
+    // Only clear the shared entry when it is the session this page is using, so
+    // a token that belongs to Swagger alone is left alone.
+    if (stored && (stored === state.token || stored === state.adminToken)) clearStoredToken();
+    state.token = null;
+    state.user = null;
+    state.adminToken = null;
+    state.order = null;
+    state.cart = null;
+    $('btnPay').disabled = true;
+    $('btnOrder').disabled = true;
+    $('btnInvoice').disabled = true;
+    $('payHint').textContent = 'Place an ONLINE order first.';
+    $('order').innerHTML = '<p class="empty">No order yet.</p>';
+    $('adminOrders').innerHTML = '';
+    say('adminNotice', '', '');
+    showLoginForm('Signed out.');
   });
 
   // ------------------------------------------------------------- 2. products
@@ -766,6 +955,7 @@
   }
 
   loadProducts();
+  restoreSession();
 })();
 </script>
 </body>
