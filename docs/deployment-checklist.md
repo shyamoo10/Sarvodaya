@@ -40,7 +40,7 @@ npm start
 
 ## 3. Environment variables
 
-Set every required variable from `.env.example`. The API refuses to boot when a required
+Set every required variable listed in `src/config/env.ts`. The API refuses to boot when a required
 one is missing or a secret is too short, which is deliberate.
 
 | Variable | Notes |

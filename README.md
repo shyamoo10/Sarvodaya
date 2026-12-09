@@ -97,7 +97,7 @@ discounts, charges, slabs and serviceable pincodes arrive the same way in later 
 Requires Docker and Docker Compose.
 
 ```bash
-cp .env.example .env      # then edit JWT_SECRET and OTP_HASH_SECRET
+# create a .env file first (see "Environment variables" below), then:
 docker compose up --build
 ```
 
@@ -115,7 +115,7 @@ docker compose exec api npm run seed
 Requires Node.js 20+, a PostgreSQL 16 database and a Redis server.
 
 ```bash
-cp .env.example .env
+# create a .env file first (see "Environment variables" below)
 npm install
 npx prisma migrate deploy      # or: npx prisma migrate dev
 npm run seed                   # admin, sample customer/contractor, categories and products
@@ -133,7 +133,9 @@ The test database (`sarvodaya_test`) is created for you the first time you run
 
 ## Environment variables
 
-Everything is declared in [`.env.example`](.env.example). Never commit `.env`.
+Everything is declared in [`src/config/env.ts`](src/config/env.ts), which also holds the
+defaults. The API loads values from the `.env` file in the project root only. Never commit
+`.env`: it is git-ignored.
 
 | Variable | Required | Notes |
 | --- | --- | --- |

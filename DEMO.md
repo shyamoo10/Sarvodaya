@@ -24,9 +24,7 @@ If you have no Docker, install PostgreSQL 16 and Redis 7 locally and set `DATABA
 
 ## 1. Environment
 
-```bash
-cp .env.example .env
-```
+Create a `.env` file in the project root. It is git-ignored, so it stays on your machine.
 
 Then set, in `.env`:
 
