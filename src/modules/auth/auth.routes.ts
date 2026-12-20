@@ -42,6 +42,19 @@ authRouter.post(
   }),
 );
 
+/** Signs out everywhere: bumps the user's token version, so every issued token stops working. */
+authRouter.post(
+  '/logout',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    await prisma.user.update({
+      where: { id: req.authUser!.id },
+      data: { tokenVersion: { increment: 1 } },
+    });
+    sendSuccess(res, { loggedOut: true }, 200);
+  }),
+);
+
 authRouter.get(
   '/me',
   requireAuth,

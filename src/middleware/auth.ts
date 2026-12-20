@@ -17,19 +17,26 @@ export const requireAuth: RequestHandler = asyncHandler(async (req, _res, next) 
 
   const token = header.slice(7).trim();
   let subject: string;
+  let tokenVersion: number;
   try {
-    subject = verifyAccessToken(token).sub as string;
+    const payload = verifyAccessToken(token);
+    subject = payload.sub as string;
+    tokenVersion = payload.tokenVersion;
   } catch {
     throw new ApiError(401, ErrorCode.UNAUTHORIZED, 'Invalid or expired token');
   }
 
   const user = await prisma.user.findUnique({
     where: { id: subject },
-    select: { id: true, phone: true, accountType: true, isBlocked: true },
+    select: { id: true, phone: true, accountType: true, isBlocked: true, tokenVersion: true },
   });
 
   if (!user) {
     throw new ApiError(401, ErrorCode.UNAUTHORIZED, 'Account no longer exists');
+  }
+  // A logout increments the version, so every token signed before it fails here.
+  if (tokenVersion !== user.tokenVersion) {
+    throw new ApiError(401, ErrorCode.UNAUTHORIZED, 'Token has been revoked');
   }
   if (user.isBlocked) {
     throw new ApiError(

@@ -291,6 +291,45 @@ describe('GET /auth/me', () => {
   });
 });
 
+describe('POST /auth/logout', () => {
+  it('revokes every token issued before logout', async () => {
+    const first = await signUpOrLogin(PHONE, { accountType: AccountType.CUSTOMER, name: 'Ramesh Kumar' });
+
+    const me = await api().get(`${API}/auth/me`).set(auth(first.token));
+    expect(me.status).toBe(200);
+
+    const logout = await api().post(`${API}/auth/logout`).set(auth(first.token));
+    expect(logout.status).toBe(200);
+    expect(logout.body.data).toEqual({ loggedOut: true });
+
+    // The old token is rejected from now on.
+    const afterLogout = await api().get(`${API}/auth/me`).set(auth(first.token));
+    expect(afterLogout.status).toBe(401);
+    expect(afterLogout.body.error.code).toBe('UNAUTHORIZED');
+
+    const stored = await prisma.user.findUniqueOrThrow({ where: { phone: PHONE } });
+    expect(stored.tokenVersion).toBe(1);
+
+    // A fresh login gets a new version and works again. Skip the resend cooldown.
+    await redis.del(`otp:cooldown:${PHONE}`);
+    const second = await signUpOrLogin(PHONE);
+    expect(second.token).not.toBe(first.token);
+    const works = await api().get(`${API}/auth/me`).set(auth(second.token));
+    expect(works.status).toBe(200);
+
+    // Logging out again revokes the second token too.
+    await api().post(`${API}/auth/logout`).set(auth(second.token)).expect(200);
+    const revoked = await api().get(`${API}/auth/me`).set(auth(second.token));
+    expect(revoked.status).toBe(401);
+  });
+
+  it('requires a bearer token', async () => {
+    const response = await api().post(`${API}/auth/logout`);
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe('UNAUTHORIZED');
+  });
+});
+
 describe('unknown routes', () => {
   it('returns the error envelope with ROUTE_NOT_FOUND', async () => {
     const response = await api().get(`${API}/does-not-exist`);
