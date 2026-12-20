@@ -19,10 +19,11 @@ process.env.DEV_FIXED_OTP ??= '123456';
 process.env.DEV_FIXED_OTP_ENABLED ??= 'true';
 process.env.LOG_LEVEL ??= 'silent';
 // Throwaway Razorpay values: they only exist so the signature checks can be
-// exercised without real money. No network call is made by the test suite.
-process.env.RAZORPAY_KEY_ID ??= 'rzp_test_sarvodaya';
-process.env.RAZORPAY_KEY_SECRET ??= 'test-razorpay-key-secret';
-process.env.RAZORPAY_WEBHOOK_SECRET ??= 'test-razorpay-webhook-secret';
+// exercised without real money. They are forced, not defaulted, so real keys
+// in a local .env can never reach the test run. No network call is made.
+process.env.RAZORPAY_KEY_ID = 'rzp_test_sarvodaya';
+process.env.RAZORPAY_KEY_SECRET = 'test-razorpay-key-secret';
+process.env.RAZORPAY_WEBHOOK_SECRET = 'test-razorpay-webhook-secret';
 
 if (!existsSync(path.resolve(process.cwd(), 'docs/openapi.yaml'))) {
   throw new Error('docs/openapi.yaml is missing: the API serves it at /docs.');
