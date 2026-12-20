@@ -13,9 +13,11 @@ paths:
 
         for a new and an existing phone number: it does not say whether an account exists. OTP SMS
 
-        sends share a global daily cap (`SMS_DAILY_LIMIT`, default 200); when it is reached the
+        sends share a global daily cap (`SMS_DAILY_LIMIT`, default 200 successful sends); a failed
 
-        endpoint answers `429 OTP_DAILY_LIMIT_REACHED`.
+        provider call releases its slot and a warning is logged at 80% of the cap. When the cap is
+
+        reached the endpoint answers `429 OTP_DAILY_LIMIT_REACHED`.
 
         '
       requestBody:

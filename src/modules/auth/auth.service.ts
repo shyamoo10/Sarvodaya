@@ -63,9 +63,12 @@ export async function requestOtp(input: {
   }
 
   // Global daily SMS cap: bound what OTP delivery can cost and stop SMS floods.
-  const dailySmsCount = await otpStore.claimDailySmsSlot();
+  // The slot is claimed before sending to cap concurrent calls, then released
+  // below if the provider call fails so only successful sends are counted.
+  const smsQuotaNow = new Date();
+  const dailySmsCount = await otpStore.claimDailySmsSlot(smsQuotaNow);
   if (dailySmsCount > env.smsDailyLimit) {
-    const retryAfterSeconds = secondsUntilDailyReset();
+    const retryAfterSeconds = secondsUntilDailyReset(smsQuotaNow);
     logger.warn(
       { dailySmsCount, smsDailyLimit: env.smsDailyLimit },
       'Daily OTP SMS limit reached; refusing to send another OTP',
@@ -83,7 +86,28 @@ export async function requestOtp(input: {
     input.accountType ?? null,
   );
   await otpStore.startCooldown(input.phone, env.otp.resendCooldownSeconds);
-  await smsSender.sendOtp(input.phone, otp);
+  try {
+    await smsSender.sendOtp(input.phone, otp);
+  } catch (error) {
+    // No SMS went out, so return the slot to today's quota.
+    try {
+      await otpStore.releaseDailySmsSlot(smsQuotaNow);
+    } catch (releaseError) {
+      logger.error(
+        { err: releaseError, phone: input.phone },
+        'Could not release the OTP SMS daily slot after a failed provider call',
+      );
+    }
+    throw error;
+  }
+
+  const smsWarningThreshold = Math.max(1, Math.ceil(env.smsDailyLimit * 0.8));
+  if (dailySmsCount === smsWarningThreshold) {
+    logger.warn(
+      { dailySmsCount, smsDailyLimit: env.smsDailyLimit },
+      'OTP SMS daily usage reached 80% of the limit',
+    );
+  }
 
   return {
     otpRequestId,

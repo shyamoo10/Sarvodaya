@@ -65,6 +65,14 @@ end
 return count
 `;
 
+const RELEASE_DAILY_SMS_SCRIPT = `
+local count = tonumber(redis.call('GET', KEYS[1]) or '0')
+if count > 0 then
+  return redis.call('DECR', KEYS[1])
+end
+return 0
+`;
+
 export type StoredOtp = {
   otpRequestId: string;
   hash: string;
@@ -121,6 +129,11 @@ export const otpStore = {
       String(secondsUntilDailyReset(now)),
     );
     return Number(count);
+  },
+
+  /** Gives back a claimed slot when the provider call failed and no SMS was sent. */
+  async releaseDailySmsSlot(now: Date = new Date()): Promise<void> {
+    await redis.eval(RELEASE_DAILY_SMS_SCRIPT, 1, dailySmsCounterKey(now));
   },
 
   counterKeys: { phone: PHONE_COUNTER_KEY, ip: IP_COUNTER_KEY },

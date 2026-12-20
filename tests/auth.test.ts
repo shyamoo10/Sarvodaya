@@ -5,6 +5,7 @@ import { prisma } from '../src/lib/prisma';
 import { redis } from '../src/lib/redis';
 import { env, isFixedOtpEnabled } from '../src/config/env';
 import { logger } from '../src/lib/logger';
+import { smsSender } from '../src/modules/auth/sms.provider';
 
 const PHONE = '9876500001';
 
@@ -86,6 +87,38 @@ describe('POST /auth/otp/request', () => {
     // No OTP is stored and no SMS is sent once the cap is reached.
     await expect(redis.get(`otp:${PHONE}`)).resolves.toBeNull();
     warn.mockRestore();
+  });
+
+  it('logs a warning when daily OTP SMS usage reaches 80% of the limit', async () => {
+    const { dailySmsCounterKey } = await import('../src/modules/auth/otp.store');
+    const threshold = Math.max(1, Math.ceil(env.smsDailyLimit * 0.8));
+    await redis.set(dailySmsCounterKey(), String(threshold - 1), 'EX', 3600);
+    const warn = vi.spyOn(logger, 'warn');
+
+    const response = await api().post(`${API}/auth/otp/request`).send({ phone: PHONE });
+
+    expect(response.status).toBe(200);
+    expect(warn).toHaveBeenCalled();
+    const messages = warn.mock.calls.map((call) => String(call[1]));
+    expect(messages.some((message) => message.includes('80%'))).toBe(true);
+    warn.mockRestore();
+  });
+
+  it('releases the daily SMS slot when the provider call fails', async () => {
+    const { dailySmsCounterKey } = await import('../src/modules/auth/otp.store');
+    const key = dailySmsCounterKey();
+    await redis.set(key, '5', 'EX', 3600);
+    const send = vi
+      .spyOn(smsSender, 'sendOtp')
+      .mockRejectedValueOnce(new Error('SMS provider is down'));
+
+    const response = await api().post(`${API}/auth/otp/request`).send({ phone: PHONE });
+
+    expect(response.status).toBe(500);
+    expect(send).toHaveBeenCalledTimes(1);
+    // The failed send must not count against the daily limit.
+    await expect(redis.get(key)).resolves.toBe('5');
+    send.mockRestore();
   });
 
   it('refuses to send an OTP to a blocked account', async () => {
