@@ -16,9 +16,13 @@ import type {
  * balance pass the limit.
  */
 
-/** Total unpaid amount across the contractor's credit orders, in paise. */
-export async function outstandingCreditPaise(contractorId: string): Promise<number> {
-  const rows = await prisma.order.findMany({
+/** Total unpaid amount across the contractor's credit orders, in paise.
+ * Pass the transaction client when the figure must be read under a lock. */
+export async function outstandingCreditPaise(
+  contractorId: string,
+  db: Pick<Prisma.TransactionClient, 'order'> = prisma,
+): Promise<number> {
+  const rows = await db.order.findMany({
     where: {
       userId: contractorId,
       paymentMethod: 'CREDIT',

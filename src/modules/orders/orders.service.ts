@@ -227,41 +227,52 @@ export async function checkout(
   const deliveryDate = assertDeliveryDate(input.deliveryDate);
   const draft = await readCheckoutDraft(user, input);
 
-  if (input.paymentMethod === 'CREDIT') {
-    if (user.accountType !== 'CONTRACTOR') {
-      throw new ApiError(
-        403,
-        ErrorCode.CREDIT_NOT_AVAILABLE,
-        'Pay later is only available to contractor accounts.',
-      );
-    }
-    const terms = await prisma.creditTerms.findUnique({ where: { contractorId: user.id } });
-    if (!terms || !terms.isEnabled) {
-      throw new ApiError(
-        403,
-        ErrorCode.CREDIT_NOT_AVAILABLE,
-        'Pay later has not been enabled for your account. Please contact the shop or pay on delivery.',
-      );
-    }
-    if (terms.creditLimitPaise !== null) {
-      const outstanding = await outstandingCreditPaise(user.id);
-      if (outstanding + draft.grandTotalPaise > terms.creditLimitPaise) {
-        throw new ApiError(
-          400,
-          ErrorCode.CREDIT_LIMIT_EXCEEDED,
-          'This order is above your remaining credit limit. Please contact the shop or choose another payment method.',
-          {
-            creditLimitPaise: terms.creditLimitPaise,
-            outstandingPaise: outstanding,
-            availablePaise: Math.max(0, terms.creditLimitPaise - outstanding),
-          },
-        );
-      }
-    }
-  }
-
   try {
     const created = await prisma.$transaction(async (tx) => {
+      if (input.paymentMethod === 'CREDIT') {
+        if (user.accountType !== 'CONTRACTOR') {
+          throw new ApiError(
+            403,
+            ErrorCode.CREDIT_NOT_AVAILABLE,
+            'Pay later is only available to contractor accounts.',
+          );
+        }
+
+        // Lock the contractor's terms row, so two simultaneous pay-later
+        // checkouts are checked one after the other. The second one sees the
+        // first one's new order in its outstanding figure.
+        const locked = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "CreditTerms"
+           WHERE "contractorId" = ${user.id}::uuid
+           FOR UPDATE
+        `;
+        const terms = locked.length > 0
+          ? await tx.creditTerms.findUnique({ where: { contractorId: user.id } })
+          : null;
+        if (!terms || !terms.isEnabled) {
+          throw new ApiError(
+            403,
+            ErrorCode.CREDIT_NOT_AVAILABLE,
+            'Pay later has not been enabled for your account. Please contact the shop or pay on delivery.',
+          );
+        }
+        if (terms.creditLimitPaise !== null) {
+          const outstanding = await outstandingCreditPaise(user.id, tx);
+          if (outstanding + draft.grandTotalPaise > terms.creditLimitPaise) {
+            throw new ApiError(
+              400,
+              ErrorCode.CREDIT_LIMIT_EXCEEDED,
+              'This order is above your remaining credit limit. Please contact the shop or choose another payment method.',
+              {
+                creditLimitPaise: terms.creditLimitPaise,
+                outstandingPaise: outstanding,
+                availablePaise: Math.max(0, terms.creditLimitPaise - outstanding),
+              },
+            );
+          }
+        }
+      }
+
       // A single counter row hands out human-friendly order numbers without gaps.
       const counter = await tx.counter.upsert({
         where: { id: 'order' },

@@ -132,6 +132,47 @@ describe('contractor credit terms', () => {
     expect(refused.body.error.code).toBe('CREDIT_NOT_AVAILABLE');
   });
 
+  it('keeps the credit limit when two pay-later checkouts arrive together', async () => {
+    const { token, product } = await readyBuyer({
+      phone: '9123456780',
+      accountType: AccountType.CONTRACTOR,
+      quantity: 2,
+    });
+    const { token: adminToken } = await loginAsAdmin();
+    const contractor = await prisma.user.findUniqueOrThrow({ where: { phone: '9123456780' } });
+
+    // Each order is 23,700 paise. Two together (47,400) pass a 30,000 limit,
+    // so exactly one may succeed.
+    await api()
+      .post(`${API}/admin/credit-terms`)
+      .set(auth(adminToken))
+      .send({ contractorId: contractor.id, creditLimitPaise: 30_000 });
+
+    const [first, second] = await Promise.all([
+      placeOrder(token, { paymentMethod: 'CREDIT' }),
+      placeOrder(token, { paymentMethod: 'CREDIT' }),
+    ]);
+
+    expect([first.status, second.status].sort((a, b) => a - b)).toEqual([201, 400]);
+    const refused = first.status === 400 ? first : second;
+    expect(refused.body.error.code).toBe('CREDIT_LIMIT_EXCEEDED');
+    expect(refused.body.error.details).toMatchObject({
+      creditLimitPaise: 30_000,
+      outstandingPaise: 23_700,
+      availablePaise: 6_300,
+    });
+
+    // One order, one stock reduction, and the outstanding balance is legal.
+    expect(await prisma.order.count()).toBe(1);
+    expect(await prisma.order.findFirstOrThrow()).toMatchObject({
+      paymentMethod: 'CREDIT',
+      grandTotalPaise: 23_700,
+    });
+    expect(
+      (await prisma.product.findUniqueOrThrow({ where: { id: product.id } })).stockQuantity,
+    ).toBe(998);
+  });
+
   it('never lets the outstanding balance pass the credit limit', async () => {
     const { token } = await readyBuyer({
       phone: '9123456780',
