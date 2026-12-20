@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { z } from 'zod';
+import { assertSafeCorsOrigins } from './runtime-guard';
 
 const rawEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production'], {
@@ -16,6 +17,12 @@ const rawEnvSchema = z.object({
   OTP_HASH_SECRET: z.string().min(32, 'OTP_HASH_SECRET must be at least 32 characters long'),
 
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
+
+  // Per-IP request limits. The payment and checkout limit is stricter.
+  RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
+  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
+  PAYMENT_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
+  PAYMENT_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
 
   OTP_TTL_SECONDS: z.coerce.number().int().positive().default(300),
   OTP_LENGTH: z.coerce.number().int().min(4).max(8).default(6),
@@ -110,6 +117,9 @@ const corsOrigins = raw.CORS_ORIGINS.split(',')
   .map((origin) => origin.trim())
   .filter((origin) => origin.length > 0);
 
+// Fails fast when production is started with a wildcard CORS origin.
+assertSafeCorsOrigins(raw.NODE_ENV, corsOrigins);
+
 const NOTIFICATION_CHANNELS = ['PUSH', 'SMS', 'WHATSAPP'] as const;
 type NotificationChannelName = (typeof NOTIFICATION_CHANNELS)[number];
 
@@ -137,6 +147,12 @@ export const env = {
   jwtExpiresInSeconds: parseDurationToSeconds(raw.JWT_EXPIRES_IN),
   otpHashSecret: raw.OTP_HASH_SECRET,
   corsOrigins,
+  rateLimit: {
+    windowSeconds: raw.RATE_LIMIT_WINDOW_SECONDS,
+    max: raw.RATE_LIMIT_MAX,
+    paymentWindowSeconds: raw.PAYMENT_RATE_LIMIT_WINDOW_SECONDS,
+    paymentMax: raw.PAYMENT_RATE_LIMIT_MAX,
+  },
   otp: {
     ttlSeconds: raw.OTP_TTL_SECONDS,
     length: raw.OTP_LENGTH,

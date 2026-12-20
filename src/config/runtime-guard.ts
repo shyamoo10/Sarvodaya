@@ -31,6 +31,18 @@ export function isLocalServiceUrl(value: string): boolean {
   return false;
 }
 
+/**
+ * A wildcard origin in production opens the API to every website. Refuse to
+ * start until the allowed origins are listed explicitly.
+ */
+export function assertSafeCorsOrigins(nodeEnv: string, corsOrigins: string[]): void {
+  if (nodeEnv === 'production' && corsOrigins.includes('*')) {
+    throw new Error(
+      'Refusing to start: CORS_ORIGINS must not contain "*" in production. List the allowed origins explicitly.',
+    );
+  }
+}
+
 export type RuntimeInput = {
   nodeEnv: string;
   databaseUrl: string;

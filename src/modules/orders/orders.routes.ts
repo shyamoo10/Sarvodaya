@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { asyncHandler, sendSuccess } from '../../lib/http';
 import { requireAuth } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
+import { paymentRateLimit } from '../../middleware/rate-limit';
 import { idParamSchema } from '../users/user.schemas';
 import { startOnlinePayment } from '../payments/payments.service';
 import {
@@ -42,6 +43,7 @@ ordersRouter.get(
  */
 ordersRouter.post(
   '/',
+  paymentRateLimit,
   validate(checkoutSchema),
   asyncHandler(async (req, res) => {
     const key = req.header('idempotency-key') ?? undefined;
@@ -113,6 +115,7 @@ ordersRouter.post(
 
 ordersRouter.post(
   '/:id/payments/online',
+  paymentRateLimit,
   validate(idParamSchema, 'params'),
   asyncHandler(async (req, res) => {
     const intent = await startOnlinePayment(req.authUser!, req.params.id as string);

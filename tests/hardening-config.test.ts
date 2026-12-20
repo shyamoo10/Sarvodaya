@@ -3,7 +3,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { assertSafeNodeEnv, isLocalRuntime, isLocalServiceUrl } from '../src/config/runtime-guard';
+import {
+  assertSafeCorsOrigins,
+  assertSafeNodeEnv,
+  isLocalRuntime,
+  isLocalServiceUrl,
+} from '../src/config/runtime-guard';
 
 describe('NODE_ENV safety', () => {
   it('requires NODE_ENV to be set explicitly', () => {
@@ -35,6 +40,36 @@ describe('NODE_ENV safety', () => {
 
     expect(failed).toBe(true);
     expect(output).toContain('NODE_ENV');
+  });
+
+  it('refuses a wildcard CORS origin in production at startup', () => {
+    expect(() => assertSafeCorsOrigins('production', ['https://shop.example'])).not.toThrow();
+    expect(() => assertSafeCorsOrigins('production', ['*'])).toThrow(/CORS_ORIGINS/);
+    expect(() => assertSafeCorsOrigins('development', ['*'])).not.toThrow();
+
+    const env = { ...process.env };
+    env.NODE_ENV = 'production';
+    env.CORS_ORIGINS = '*';
+    env.DATABASE_URL = 'postgresql://user:pass@localhost:5432/sarvodaya';
+    env.OTP_HASH_SECRET = 'test-otp-hash-secret-that-is-long-enough';
+
+    const envModule = path.resolve(process.cwd(), 'src/config/env.ts');
+    const tsxCli = path.resolve(process.cwd(), 'node_modules/tsx/dist/cli.mjs');
+    let output = '';
+    let failed = false;
+    try {
+      execFileSync(process.execPath, [tsxCli, '-e', `require(${JSON.stringify(envModule)})`], {
+        cwd: tmpdir(),
+        env,
+        encoding: 'utf8',
+        stdio: 'pipe',
+      });
+    } catch (error) {
+      failed = true;
+      output = `${(error as { stdout?: string }).stdout ?? ''}\n${(error as { stderr?: string }).stderr ?? ''}`;
+    }
+    expect(failed).toBe(true);
+    expect(output).toContain('CORS_ORIGINS');
   });
 
   it('allows production anywhere, including a hosted server', () => {

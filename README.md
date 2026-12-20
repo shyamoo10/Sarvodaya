@@ -144,7 +144,9 @@ defaults. `NODE_ENV` has no default and must always be set. The API loads values
 | `REDIS_URL` | yes | Redis connection string (OTP storage, rate limits) |
 | `JWT_SECRET` | yes | at least 32 characters, different per environment |
 | `OTP_HASH_SECRET` | yes | at least 32 characters, keys the OTP hash |
-| `CORS_ORIGINS` | yes | comma separated frontend origins, or `*` |
+| `CORS_ORIGINS` | yes | comma separated frontend origins; `*` is allowed in development only, and production refuses to start with `*` |
+| `RATE_LIMIT_WINDOW_SECONDS` / `RATE_LIMIT_MAX` | no | default `60` seconds and `300` requests per IP for every `/api/v1` route |
+| `PAYMENT_RATE_LIMIT_WINDOW_SECONDS` / `PAYMENT_RATE_LIMIT_MAX` | no | default `60` seconds and `30` requests per IP for checkout and payment routes |
 | `JWT_EXPIRES_IN` | no | default `30d` |
 | `OTP_TTL_SECONDS` | no | default `300` (5 minutes) |
 | `OTP_MAX_ATTEMPTS` | no | default `5` |

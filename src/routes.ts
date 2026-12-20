@@ -21,8 +21,13 @@ import { adminAuditRouter } from './modules/audit/admin-audit.routes';
 import { adminReportsRouter } from './modules/reports/admin-reports.routes';
 import { adminDirectoryRouter } from './modules/admin/admin-directory.routes';
 import { auditAdmin } from './modules/audit/audit.middleware';
+import { generalRateLimit, paymentRateLimit } from './middleware/rate-limit';
 
 export const apiRouter = Router();
+
+// Every /api/v1 route is rate limited per IP; payment routes have their own,
+// stricter shared bucket.
+apiRouter.use(generalRateLimit);
 
 apiRouter.use('/auth', authRouter);
 apiRouter.use('/me/addresses', addressesRouter);
@@ -31,7 +36,7 @@ apiRouter.use('/me', meRouter);
 apiRouter.use('/cart', cartRouter);
 apiRouter.use('/me/notifications', notificationsRouter);
 apiRouter.use('/orders', ordersRouter);
-apiRouter.use('/payments', paymentsRouter);
+apiRouter.use('/payments', paymentRateLimit, paymentsRouter);
 // One audit hook for the whole admin surface: every successful write below is
 // recorded with the admin, the action, the record and the request body.
 apiRouter.use('/admin', requireAuth, requireAdmin, auditAdmin());
