@@ -58,6 +58,12 @@ export function createApp(): Express {
   // mounted in production, so it cannot ship with a real deployment.
   if (!env.isProduction) {
     const demoDir = path.resolve(process.cwd(), 'demo');
+    // The demo page uses inline script/style and loads Razorpay checkout.js, so
+    // remove the strict CSP for /demo routes only. API routes keep their CSP.
+    app.use('/demo', (_req, res, next) => {
+      res.removeHeader('Content-Security-Policy');
+      next();
+    });
     app.get('/demo', (_req, res) => {
       res.sendFile(path.join(demoDir, 'index.html'));
     });

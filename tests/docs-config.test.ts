@@ -25,6 +25,21 @@ describe('CSP headers', () => {
     // Other helmet headers are still present on docs responses.
     expect(docs.headers['x-content-type-options']).toBe('nosniff');
   });
+
+  it('removes CSP for /demo in non-production while API routes keep it', async () => {
+    // In non-production (development and test) the demo page is mounted and
+    // loads inline script/style plus the external Razorpay checkout.js.
+    const demo = await request(app).get('/demo');
+    expect(demo.status).toBe(200);
+    expect(demo.headers['content-security-policy']).toBeUndefined();
+    expect(demo.headers['x-content-type-options']).toBe('nosniff');
+
+    const api = await request(app).get('/api/v1/categories');
+    expect(api.headers['content-security-policy']).toContain("default-src 'self'");
+
+    const health = await request(app).get('/health');
+    expect(health.headers['content-security-policy']).toContain("default-src 'self'");
+  });
 });
 
 describe('DOCS_ENABLED', () => {

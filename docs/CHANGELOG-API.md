@@ -25,7 +25,9 @@ Every pull request updates this file.
   (`SMS_DAILY_LIMIT`). Over the cap `POST /auth/otp/request` answers `429
   OTP_DAILY_LIMIT_REACHED` with `details.retryAfterSeconds` (seconds until UTC midnight), stores
   no OTP, sends no SMS, and logs a warning. The message is "The daily limit for OTP SMS messages
-  has been reached. Please try again tomorrow or contact the shop."
+  has been reached. Please try again tomorrow or contact the shop." Only successful sends count:
+  if the SMS provider call fails, its slot is released. A warning is logged when usage reaches 80%
+  of `SMS_DAILY_LIMIT`.
 * **Rate limiter fails open when Redis is down.** If the rate-limit counter cannot be read or
   incremented, the API logs an error and allows the request instead of answering `500`. No
   response shape changed.
@@ -41,7 +43,8 @@ Every pull request updates this file.
   success response is unchanged.
 * In production `/docs` is served only when `DOCS_ENABLED=true` (default `false`); elsewhere it
   stays available. The strict helmet Content-Security-Policy is back on for every route; the
-  docs routes alone remove it because Swagger UI needs inline scripts.
+  docs routes remove it (Swagger UI needs inline scripts), and outside production `/demo` also
+  removes it (the demo page uses inline script/style and Razorpay checkout.js).
 
 ---
 
