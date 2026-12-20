@@ -18,6 +18,8 @@ Every pull request updates this file.
   `devOtp` (outside production only) are unchanged. `POST /api/v1/auth/otp/verify` still returns
   `isNewUser`.
 * `docs/schemas.openapi.yaml` (`OtpRequestResult`) and `docs/api.paths.yaml` are updated to match.
+* The seed script now requires `SEED_ADMIN_PHONE` when `NODE_ENV=production` and refuses to run
+  without it. No default admin phone is created in production.
 
 ---
 

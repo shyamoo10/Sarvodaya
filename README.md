@@ -157,7 +157,7 @@ defaults. `NODE_ENV` has no default and must always be set. The API loads values
 | `OTP_SMS_PROVIDER` | in production | `MSG91` or `TWILIO`; production refuses to start when no provider is configured. Empty in development logs the OTP |
 | `MSG91_AUTH_KEY` / `MSG91_TEMPLATE_ID` | with MSG91 | MSG91 auth key and the approved OTP template id |
 | `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM_NUMBER` | with Twilio | Twilio account SID, auth token and the E.164 sender number |
-| `SEED_ADMIN_PHONE` | no | default `9999999999` |
+| `SEED_ADMIN_PHONE` | in production | the shop owner phone number; the seed script refuses to run in production without it. Default `9999999999` only outside production |
 | `SEED_SAMPLE_USERS` | no | default `true`; `false` seeds only the admin |
 | `SEED_SAMPLE_PRODUCTS` | no | default `true`; `false` skips the catalogue seed |
 | `SEED_PRICING` | no | default `true`; `false` skips the pricing, slabs and pincode seed |

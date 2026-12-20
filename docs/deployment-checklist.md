@@ -24,7 +24,7 @@ the person deploying works through.
 ```bash
 npm ci                       # or npm install on the very first deploy
 npx prisma migrate deploy    # applies every migration, safe to re-run
-npm run seed                 # first deploy only: admin, sample data, pricing
+SEED_ADMIN_PHONE=<owner phone> npm run seed   # first deploy only; required in production
 npm run build
 npm start
 ```
@@ -59,7 +59,8 @@ one is missing or a secret is too short, which is deliberate.
 | `RATE_LIMIT_WINDOW_SECONDS` / `RATE_LIMIT_MAX` | per-IP limit for all `/api/v1` routes; defaults `60` and `300` |
 | `PAYMENT_RATE_LIMIT_WINDOW_SECONDS` / `PAYMENT_RATE_LIMIT_MAX` | stricter per-IP limit for checkout and payment routes; defaults `60` and `30` |
 | `ONLINE_ORDER_EXPIRY_MINUTES` | default `60`; unpaid ONLINE orders older than this are cancelled and their stock restored |
-| `SEED_*` | only used by the seed script |
+| `SEED_ADMIN_PHONE` | required by the seed script in production (no default); the seed refuses to run without it |
+| `SEED_*` | other seed settings: admin name/company and which sample data to create |
 | `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | needed for online payment |
 | `RAZORPAY_WEBHOOK_SECRET` | the secret set in the Razorpay dashboard |
 | `NOTIFICATIONS_ENABLED` | `true` to send order messages |
@@ -75,9 +76,8 @@ Never commit `.env`. On a platform, use its secret store.
 - [ ] `GET /health` answers `200`.
 - [ ] `GET /docs` opens the API reference (disable it publicly if the shop does not want
       the contract visible).
-- [ ] Log in with the seeded admin phone (`SEED_ADMIN_PHONE`) using the real OTP flow, and
-      change the phone to the owner's if the default was used. The OTP must arrive by SMS, which
-      proves the `OTP_SMS_PROVIDER` settings work.
+- [ ] Log in with the seeded admin phone (`SEED_ADMIN_PHONE`) using the real OTP flow. The OTP
+      must arrive by SMS, which proves the `OTP_SMS_PROVIDER` settings work.
 - [ ] `GET /admin/dashboard` answers with empty but valid data.
 - [ ] Place one real test order end to end: add to cart, checkout with cash on delivery,
       open the invoice PDF, move it to PACKED / OUT_FOR_DELIVERY / DELIVERED, and confirm

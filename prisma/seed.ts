@@ -15,7 +15,14 @@ const prisma = new PrismaClient();
  * Safe to run repeatedly: it upserts by phone number.
  */
 async function main(): Promise<void> {
-  const adminPhone = normalizePhone(process.env.SEED_ADMIN_PHONE ?? '9999999999');
+  // Production must never fall back to the well-known default admin phone.
+  const seedAdminPhone = process.env.SEED_ADMIN_PHONE?.trim();
+  if (process.env.NODE_ENV === 'production' && !seedAdminPhone) {
+    throw new Error(
+      'SEED_ADMIN_PHONE is required when NODE_ENV=production. Set it to the shop owner phone number and run the seed again.',
+    );
+  }
+  const adminPhone = normalizePhone(seedAdminPhone || '9999999999');
   const adminName = process.env.SEED_ADMIN_NAME ?? 'Sarvodaya Admin';
   const adminCompany = process.env.SEED_ADMIN_COMPANY ?? 'Sarvodaya Hardware';
 
