@@ -72,6 +72,58 @@ describe('NODE_ENV safety', () => {
     expect(output).toContain('CORS_ORIGINS');
   });
 
+  it('refuses production without an OTP SMS provider, and accepts a configured one', () => {
+    const env = { ...process.env };
+    env.NODE_ENV = 'production';
+    env.CORS_ORIGINS = 'https://shop.example';
+    env.DATABASE_URL = 'postgresql://user:pass@db.example.com:5432/sarvodaya';
+    env.OTP_HASH_SECRET = 'test-otp-hash-secret-that-is-long-enough';
+    delete env.OTP_SMS_PROVIDER;
+    delete env.MSG91_AUTH_KEY;
+    delete env.MSG91_TEMPLATE_ID;
+    delete env.TWILIO_ACCOUNT_SID;
+    delete env.TWILIO_AUTH_TOKEN;
+    delete env.TWILIO_FROM_NUMBER;
+
+    const envModule = path.resolve(process.cwd(), 'src/config/env.ts');
+    const tsxCli = path.resolve(process.cwd(), 'node_modules/tsx/dist/cli.mjs');
+    const run = (vars: NodeJS.ProcessEnv) => {
+      try {
+        return {
+          failed: false,
+          output: execFileSync(
+            process.execPath,
+            [tsxCli, '-e', `const { env } = require(${JSON.stringify(envModule)}); console.log(env.sms.provider, env.sms.isConfigured)`],
+            { cwd: tmpdir(), env: vars, encoding: 'utf8', stdio: 'pipe' },
+          ),
+        };
+      } catch (error) {
+        return {
+          failed: true,
+          output: `${(error as { stdout?: string }).stdout ?? ''}\n${(error as { stderr?: string }).stderr ?? ''}`,
+        };
+      }
+    };
+
+    const missing = run(env);
+    expect(missing.failed).toBe(true);
+    expect(missing.output).toContain('OTP_SMS_PROVIDER');
+
+    const msg91 = run({
+      ...env,
+      OTP_SMS_PROVIDER: 'MSG91',
+      MSG91_AUTH_KEY: 'test-key',
+      MSG91_TEMPLATE_ID: 'test-template',
+    });
+    expect(msg91.failed).toBe(false);
+    expect(msg91.output).toContain('MSG91 true');
+
+    // A provider named without its key is still not configured.
+    const incomplete = run({ ...env, OTP_SMS_PROVIDER: 'TWILIO' });
+    expect(incomplete.failed).toBe(true);
+    expect(incomplete.output).toContain('OTP_SMS_PROVIDER');
+  });
+
   it('allows production anywhere, including a hosted server', () => {
     expect(
       assertSafeNodeEnv({

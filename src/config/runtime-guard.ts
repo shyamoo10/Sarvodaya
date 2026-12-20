@@ -43,6 +43,18 @@ export function assertSafeCorsOrigins(nodeEnv: string, corsOrigins: string[]): v
   }
 }
 
+/**
+ * Production needs a real OTP SMS provider, because the fixed development OTP
+ * is disabled there and the logging stub would send nothing.
+ */
+export function assertOtpSmsConfigured(nodeEnv: string, isConfigured: boolean): void {
+  if (nodeEnv === 'production' && !isConfigured) {
+    throw new Error(
+      'Refusing to start: no OTP SMS provider is configured. Set OTP_SMS_PROVIDER to MSG91 or TWILIO and add its settings (see .env.example).',
+    );
+  }
+}
+
 export type RuntimeInput = {
   nodeEnv: string;
   databaseUrl: string;

@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { z } from 'zod';
-import { assertSafeCorsOrigins } from './runtime-guard';
+import { assertOtpSmsConfigured, assertSafeCorsOrigins } from './runtime-guard';
 
 const rawEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production'], {
@@ -23,6 +23,23 @@ const rawEnvSchema = z.object({
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
   PAYMENT_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
   PAYMENT_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
+
+  // OTP SMS delivery. Set OTP_SMS_PROVIDER to MSG91 or TWILIO and add that
+  // provider's settings. Unset means the OTP is only logged (development/test);
+  // production refuses to start without a configured provider.
+  OTP_SMS_PROVIDER: z.preprocess(
+    (value) => {
+      if (typeof value !== 'string') return value;
+      const normalized = value.trim().toUpperCase();
+      return normalized === '' ? undefined : normalized;
+    },
+    z.enum(['MSG91', 'TWILIO']).optional(),
+  ),
+  MSG91_AUTH_KEY: z.string().trim().optional(),
+  MSG91_TEMPLATE_ID: z.string().trim().optional(),
+  TWILIO_ACCOUNT_SID: z.string().trim().optional(),
+  TWILIO_AUTH_TOKEN: z.string().trim().optional(),
+  TWILIO_FROM_NUMBER: z.string().trim().optional(),
 
   OTP_TTL_SECONDS: z.coerce.number().int().positive().default(300),
   OTP_LENGTH: z.coerce.number().int().min(4).max(8).default(6),
@@ -120,6 +137,30 @@ const corsOrigins = raw.CORS_ORIGINS.split(',')
 // Fails fast when production is started with a wildcard CORS origin.
 assertSafeCorsOrigins(raw.NODE_ENV, corsOrigins);
 
+const sms = {
+  provider: raw.OTP_SMS_PROVIDER,
+  msg91: {
+    authKey: raw.MSG91_AUTH_KEY ?? '',
+    templateId: raw.MSG91_TEMPLATE_ID ?? '',
+  },
+  twilio: {
+    accountSid: raw.TWILIO_ACCOUNT_SID ?? '',
+    authToken: raw.TWILIO_AUTH_TOKEN ?? '',
+    fromNumber: raw.TWILIO_FROM_NUMBER ?? '',
+  },
+  isConfigured: false,
+};
+
+sms.isConfigured =
+  sms.provider === 'MSG91'
+    ? Boolean(sms.msg91.authKey && sms.msg91.templateId)
+    : sms.provider === 'TWILIO'
+      ? Boolean(sms.twilio.accountSid && sms.twilio.authToken && sms.twilio.fromNumber)
+      : false;
+
+// Production cannot log an OTP and hope for the best: it needs a real sender.
+assertOtpSmsConfigured(raw.NODE_ENV, sms.isConfigured);
+
 const NOTIFICATION_CHANNELS = ['PUSH', 'SMS', 'WHATSAPP'] as const;
 type NotificationChannelName = (typeof NOTIFICATION_CHANNELS)[number];
 
@@ -147,6 +188,7 @@ export const env = {
   jwtExpiresInSeconds: parseDurationToSeconds(raw.JWT_EXPIRES_IN),
   otpHashSecret: raw.OTP_HASH_SECRET,
   corsOrigins,
+  sms,
   rateLimit: {
     windowSeconds: raw.RATE_LIMIT_WINDOW_SECONDS,
     max: raw.RATE_LIMIT_MAX,
