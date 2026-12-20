@@ -75,6 +75,13 @@ function loadSpec(): Record<string, unknown> {
 
 export const docsRouter = Router();
 
+// Swagger UI relies on inline scripts and styles, so the strict CSP set by helmet
+// is removed for the docs routes only. Every other route keeps it.
+docsRouter.use((_req, res, next) => {
+  res.removeHeader('Content-Security-Policy');
+  next();
+});
+
 // The spec is read once at boot; restart the API after editing the docs/ YAML files.
 const spec = loadSpec();
 

@@ -20,7 +20,11 @@ async function main(): Promise<void> {
 
   const server = app.listen(env.port, '0.0.0.0', () => {
     logger.info(
-      { port: env.port, env: env.nodeEnv, docs: `http://localhost:${env.port}/docs` },
+      {
+        port: env.port,
+        env: env.nodeEnv,
+        docs: env.docsEnabled ? `http://localhost:${env.port}/docs` : 'disabled',
+      },
       'Sarvodaya API listening',
     );
   });

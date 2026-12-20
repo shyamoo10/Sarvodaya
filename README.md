@@ -145,6 +145,7 @@ defaults. `NODE_ENV` has no default and must always be set. The API loads values
 | `JWT_SECRET` | yes | at least 32 characters, different per environment |
 | `OTP_HASH_SECRET` | yes | at least 32 characters, keys the OTP hash |
 | `CORS_ORIGINS` | yes | comma separated frontend origins; `*` is allowed in development only, and production refuses to start with `*` |
+| `DOCS_ENABLED` | no | default `false`. In production `/docs` is served only when `DOCS_ENABLED=true`; outside production it is always served |
 | `RATE_LIMIT_WINDOW_SECONDS` / `RATE_LIMIT_MAX` | no | default `60` seconds and `300` requests per IP for every `/api/v1` route |
 | `PAYMENT_RATE_LIMIT_WINDOW_SECONDS` / `PAYMENT_RATE_LIMIT_MAX` | no | default `60` seconds and `30` requests per IP for checkout and payment routes |
 | `JWT_EXPIRES_IN` | no | default `30d` |
@@ -537,6 +538,9 @@ tests/                   Vitest + Supertest integration tests
   transaction.
 * **OTP SMS.** MSG91 and Twilio senders are implemented behind `SmsSender`; production refuses
   to start without one.
+* **API docs are off in production by default.** `/docs` is mounted only when `DOCS_ENABLED=true`
+  in production (always on locally). Helmet's Content-Security-Policy is on for every route;
+  only the docs routes remove it because Swagger UI needs inline scripts.
 
 ## What is not built
 

@@ -17,6 +17,12 @@ const rawEnvSchema = z.object({
   OTP_HASH_SECRET: z.string().min(32, 'OTP_HASH_SECRET must be at least 32 characters long'),
 
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
+  // Swagger UI at /docs is always served outside production. In production it is
+  // served only when DOCS_ENABLED=true, so the contract stays private by default.
+  DOCS_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 
   // Per-IP request limits. The payment and checkout limit is stricter.
   RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
@@ -119,6 +125,14 @@ export function isFixedOtpEnabled(input: {
   return input.nodeEnv !== 'production' && input.enabled;
 }
 
+/**
+ * The API docs are always available outside production. Production serves them
+ * only when DOCS_ENABLED=true (default false).
+ */
+export function isDocsEnabled(input: { nodeEnv: string; enabled: boolean }): boolean {
+  return input.nodeEnv !== 'production' || input.enabled;
+}
+
 export function parseDurationToSeconds(value: string): number {
   const match = /^(\d+)([smhd])?$/.exec(value.trim());
   if (!match) {
@@ -188,6 +202,7 @@ export const env = {
   jwtExpiresInSeconds: parseDurationToSeconds(raw.JWT_EXPIRES_IN),
   otpHashSecret: raw.OTP_HASH_SECRET,
   corsOrigins,
+  docsEnabled: isDocsEnabled({ nodeEnv: raw.NODE_ENV, enabled: raw.DOCS_ENABLED }),
   sms,
   rateLimit: {
     windowSeconds: raw.RATE_LIMIT_WINDOW_SECONDS,

@@ -1,7 +1,7 @@
 # API summary for the frontend developer
 
 One page. Base URL `/api/v1`; interactive reference at `/docs`, raw spec at
-`/docs/openapi.yaml`, health at `/health`.
+`/docs/openapi.yaml` (in production only when `DOCS_ENABLED=true`), health at `/health`.
 
 ## The two shapes you build on
 

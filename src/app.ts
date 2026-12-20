@@ -34,8 +34,10 @@ export function createApp(): Express {
   app.set('trust proxy', 1);
 
   app.use(requestId);
-  // Swagger UI relies on inline scripts, so CSP is disabled for the docs page.
-  app.use(helmet({ contentSecurityPolicy: false }));
+  // Strict default security headers, including Content-Security-Policy, on every
+  // route. The docs router removes CSP for its own responses only (Swagger UI
+  // relies on inline scripts and styles).
+  app.use(helmet());
   app.use(cors(buildCorsOptions()));
   // The raw body is kept for webhook signature checks: a Razorpay webhook is
   // signed over the exact bytes received, not over the parsed object.
@@ -62,7 +64,9 @@ export function createApp(): Express {
     app.use('/demo', express.static(demoDir, { index: 'index.html' }));
   }
 
-  app.use('/docs', docsRouter);
+  if (env.docsEnabled) {
+    app.use('/docs', docsRouter);
+  }
   app.use('/api/v1', apiRouter);
 
   app.use(notFoundHandler);

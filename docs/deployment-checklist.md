@@ -52,6 +52,7 @@ one is missing or a secret is too short, which is deliberate.
 | `JWT_SECRET` | `openssl rand -hex 32`, unique per environment |
 | `OTP_HASH_SECRET` | a second, different `openssl rand -hex 32` |
 | `CORS_ORIGINS` | the exact web/app origins; production refuses to start with `*` |
+| `DOCS_ENABLED` | `false` (default) keeps `/docs` private in production; set `true` to serve the API reference |
 | `OTP_SMS_PROVIDER` | `MSG91` or `TWILIO`; production refuses to start without a configured provider |
 | `MSG91_AUTH_KEY` / `MSG91_TEMPLATE_ID` | MSG91 auth key and approved OTP template id (with `MSG91`) |
 | `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM_NUMBER` | Twilio credentials and E.164 sender number (with `TWILIO`) |
@@ -74,8 +75,8 @@ Never commit `.env`. On a platform, use its secret store.
 ## 4. After the first deploy
 
 - [ ] `GET /health` answers `200`.
-- [ ] `GET /docs` opens the API reference (disable it publicly if the shop does not want
-      the contract visible).
+- [ ] `/docs` answers `404` unless `DOCS_ENABLED=true` (default). Set `DOCS_ENABLED=true` only
+      if the shop wants the API reference public.
 - [ ] Log in with the seeded admin phone (`SEED_ADMIN_PHONE`) using the real OTP flow. The OTP
       must arrive by SMS, which proves the `OTP_SMS_PROVIDER` settings work.
 - [ ] `GET /admin/dashboard` answers with empty but valid data.

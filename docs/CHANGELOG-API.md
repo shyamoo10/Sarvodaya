@@ -20,6 +20,9 @@ Every pull request updates this file.
 * `docs/schemas.openapi.yaml` (`OtpRequestResult`) and `docs/api.paths.yaml` are updated to match.
 * The seed script now requires `SEED_ADMIN_PHONE` when `NODE_ENV=production` and refuses to run
   without it. No default admin phone is created in production.
+* In production `/docs` is served only when `DOCS_ENABLED=true` (default `false`); elsewhere it
+  stays available. The strict helmet Content-Security-Policy is back on for every route; the
+  docs routes alone remove it because Swagger UI needs inline scripts.
 
 ---
 
