@@ -162,6 +162,7 @@ defaults. `NODE_ENV` has no default and must always be set. The API loads values
 | `NOTIFICATION_MAX_ATTEMPTS` | no | default `5` delivery attempts per message |
 | `NOTIFICATION_RETRY_BASE_SECONDS` | no | default `60`; the backoff doubles per attempt |
 | `NOTIFICATION_POLL_INTERVAL_MS` | no | default `15000`; how often the worker looks for work |
+| `ONLINE_ORDER_EXPIRY_MINUTES` | no | default `60`; an ONLINE order still unpaid after this many minutes is cancelled and its stock restored |
 | `PUSH_PROVIDER_KEY` / `SMS_PROVIDER_KEY` / `WHATSAPP_PROVIDER_KEY` | no | without a key the message is logged instead of sent |
 | `SHOP_NAME` / `SHOP_ADDRESS` / `SHOP_PHONE` | no | printed at the top of every invoice |
 | `SHOP_GST_NUMBER` | no | printed on invoices only when set |

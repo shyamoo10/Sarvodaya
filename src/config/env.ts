@@ -52,6 +52,10 @@ const rawEnvSchema = z.object({
   NOTIFICATION_RETRY_BASE_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
   NOTIFICATION_POLL_INTERVAL_MS: z.coerce.number().int().min(500).default(15_000),
 
+  // An ONLINE order that is still unpaid after this many minutes is cancelled
+  // by the background worker and its stock is restored.
+  ONLINE_ORDER_EXPIRY_MINUTES: z.coerce.number().int().positive().default(60),
+
   // Delivery providers. Optional: without a key the matching channel logs the
   // message instead of sending it, exactly like the OTP SMS stub.
   PUSH_PROVIDER_KEY: z.string().trim().optional(),
@@ -168,6 +172,7 @@ export const env = {
     whatsappProviderKey: raw.WHATSAPP_PROVIDER_KEY ?? '',
     whatsappSenderNumber: raw.WHATSAPP_SENDER_NUMBER ?? '',
   },
+  onlineOrderExpiryMinutes: raw.ONLINE_ORDER_EXPIRY_MINUTES,
   invoice: {
     shopName: raw.SHOP_NAME,
     shopAddress: raw.SHOP_ADDRESS,

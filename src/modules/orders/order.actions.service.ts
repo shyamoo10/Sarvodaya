@@ -1,7 +1,9 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, type AccountType } from '@prisma/client';
+import { env } from '../../config/env';
 import { prisma } from '../../lib/prisma';
 import { ApiError } from '../../lib/http';
 import { ErrorCode } from '../../config/error-codes';
+import { logger } from '../../lib/logger';
 import { buildCartView, getOrCreateCart } from '../cart/cart.service';
 import { findOrderWithRelations, MAX_QUANTITY, type OrderUser } from './orders.service';
 import {
@@ -25,45 +27,84 @@ const STATUS_FLOW: Record<string, string[]> = {
   CANCELLED: [],
 };
 
+export const UNPAID_ONLINE_ORDER_CANCEL_REASON =
+  'Online payment was not completed in time';
+
+type CancelActor = { id: string | null; accountType: AccountType; system?: boolean };
+
+type CancelOptions = {
+  reason: string | null;
+  note?: string;
+  /** When set, cancel only an unpaid ONLINE order placed at or before this time. */
+  onlyIfUnpaidOnlineBefore?: Date;
+};
+
 /**
- * Cancels an order and puts its stock back. A customer can cancel only while the
- * order is still CONFIRMED; the admin can cancel anything that has not been
- * delivered yet.
+ * Shared cancellation core, used by customer/admin cancellation and by the
+ * unpaid-online-order expiry. The order row is locked first and its state is
+ * read again under the lock, so two cancellations can never both restore the
+ * stock: exactly one wins and the rest see the order already cancelled.
  */
-export async function cancelOrder(
-  user: OrderUser,
+async function cancelOrderInTransaction(
+  actor: CancelActor,
   orderId: string,
-  input: CancelOrderInput = {},
-): Promise<OrderForView> {
-  const order = await prisma.order.findUnique({
-    where: { id: orderId },
-    include: { items: true },
-  });
-  if (!order || (user.accountType !== 'ADMIN' && order.userId !== user.id)) {
-    throw new ApiError(404, ErrorCode.NOT_FOUND, 'Order not found');
-  }
+  options: CancelOptions,
+): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "Order" WHERE "id" = ${orderId}::uuid FOR UPDATE
+    `;
+    if (locked.length === 0) {
+      if (options.onlyIfUnpaidOnlineBefore) return false;
+      throw new ApiError(404, ErrorCode.NOT_FOUND, 'Order not found');
+    }
 
-  if (order.status === 'CANCELLED') {
-    throw new ApiError(409, ErrorCode.ORDER_ALREADY_CANCELLED, 'This order is already cancelled');
-  }
-  if (order.status === 'DELIVERED') {
-    throw new ApiError(
-      409,
-      ErrorCode.INVALID_ORDER_STATUS_CHANGE,
-      'A delivered order cannot be cancelled. Please contact the shop.',
-    );
-  }
-  if (user.accountType !== 'ADMIN' && order.status !== 'CONFIRMED') {
-    throw new ApiError(
-      409,
-      ErrorCode.INVALID_ORDER_STATUS_CHANGE,
-      'This order is already being prepared. Please contact the shop to cancel it.',
-    );
-  }
+    const order = await tx.order.findUnique({
+      where: { id: orderId },
+      include: { items: true },
+    });
+    if (!order) {
+      if (options.onlyIfUnpaidOnlineBefore) return false;
+      throw new ApiError(404, ErrorCode.NOT_FOUND, 'Order not found');
+    }
 
-  const reason = input.reason?.trim() || null;
+    if (options.onlyIfUnpaidOnlineBefore) {
+      const cutoff = options.onlyIfUnpaidOnlineBefore;
+      const eligible =
+        order.paymentMethod === 'ONLINE' &&
+        order.paymentStatus === 'PENDING' &&
+        order.amountPaidPaise === 0 &&
+        order.status !== 'CANCELLED' &&
+        order.status !== 'DELIVERED' &&
+        order.placedAt <= cutoff;
+      if (!eligible) return false;
+    } else {
+      if (actor.accountType !== 'ADMIN' && order.userId !== actor.id) {
+        throw new ApiError(404, ErrorCode.NOT_FOUND, 'Order not found');
+      }
+      if (order.status === 'CANCELLED') {
+        throw new ApiError(
+          409,
+          ErrorCode.ORDER_ALREADY_CANCELLED,
+          'This order is already cancelled',
+        );
+      }
+      if (order.status === 'DELIVERED') {
+        throw new ApiError(
+          409,
+          ErrorCode.INVALID_ORDER_STATUS_CHANGE,
+          'A delivered order cannot be cancelled. Please contact the shop.',
+        );
+      }
+      if (actor.accountType !== 'ADMIN' && order.status !== 'CONFIRMED') {
+        throw new ApiError(
+          409,
+          ErrorCode.INVALID_ORDER_STATUS_CHANGE,
+          'This order is already being prepared. Please contact the shop to cancel it.',
+        );
+      }
+    }
 
-  await prisma.$transaction(async (tx) => {
     // Restoring stock is an increment, so it cannot fail even if the product was
     // hidden in the meantime; a deleted product simply has nothing to restore.
     for (const item of order.items) {
@@ -79,7 +120,7 @@ export async function cancelOrder(
       data: {
         status: 'CANCELLED',
         cancelledAt: new Date(),
-        cancelReason: reason,
+        cancelReason: options.reason,
       },
     });
 
@@ -89,14 +130,84 @@ export async function cancelOrder(
         fromStatus: order.status,
         toStatus: 'CANCELLED',
         note:
-          reason ??
-          (user.accountType === 'ADMIN' ? 'Cancelled by the shop' : 'Cancelled by the customer'),
-        changedById: user.id,
+          options.note ??
+          options.reason ??
+          (actor.system
+            ? 'Cancelled because the online payment was not completed'
+            : actor.accountType === 'ADMIN'
+              ? 'Cancelled by the shop'
+              : 'Cancelled by the customer'),
+        changedById: actor.id,
       },
     });
+
+    return true;
+  });
+}
+
+/**
+ * Cancels an order and puts its stock back. A customer can cancel only while the
+ * order is still CONFIRMED; the admin can cancel anything that has not been
+ * delivered yet.
+ */
+export async function cancelOrder(
+  user: OrderUser,
+  orderId: string,
+  input: CancelOrderInput = {},
+): Promise<OrderForView> {
+  const reason = input.reason?.trim() || null;
+  await cancelOrderInTransaction(
+    { id: user.id, accountType: user.accountType },
+    orderId,
+    { reason },
+  );
+  return findOrderWithRelations(orderId);
+}
+
+/**
+ * Cancels ONLINE orders that are still unpaid after ONLINE_ORDER_EXPIRY_MINUTES
+ * and restores their stock. Safe to run from several workers at once: the lock
+ * and the state check inside the cancellation make each order expire once.
+ */
+export async function expireUnpaidOnlineOrders(
+  now: Date = new Date(),
+): Promise<{ expired: number }> {
+  const cutoff = new Date(now.getTime() - env.onlineOrderExpiryMinutes * 60_000);
+  const candidates = await prisma.order.findMany({
+    where: {
+      paymentMethod: 'ONLINE',
+      paymentStatus: 'PENDING',
+      amountPaidPaise: 0,
+      status: { notIn: ['CANCELLED', 'DELIVERED'] },
+      placedAt: { lte: cutoff },
+    },
+    select: { id: true },
+    orderBy: { placedAt: 'asc' },
+    take: 100,
   });
 
-  return findOrderWithRelations(order.id);
+  let expired = 0;
+  for (const candidate of candidates) {
+    try {
+      const cancelled = await cancelOrderInTransaction(
+        { id: null, accountType: 'ADMIN', system: true },
+        candidate.id,
+        {
+          reason: UNPAID_ONLINE_ORDER_CANCEL_REASON,
+          note: 'Cancelled automatically: the online payment was not completed in time',
+          onlyIfUnpaidOnlineBefore: cutoff,
+        },
+      );
+      if (cancelled) expired += 1;
+    } catch (error) {
+      logger.error(
+        { err: error, orderId: candidate.id },
+        'Could not expire an unpaid online order',
+      );
+    }
+  }
+
+  return { expired };
 }
 
 /** Admin-only status change, recorded in the order's history. */
