@@ -9,8 +9,8 @@ WORKDIR /app
 RUN apk add --no-cache openssl
 
 FROM base AS deps
-COPY package.json ./
-RUN npm install --no-audit --no-fund
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
 
 FROM deps AS build
 COPY prisma ./prisma
@@ -23,7 +23,10 @@ FROM base AS runtime
 ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
-COPY package.json ./
+# The seed script imports the phone helper from source, so the runtime image
+# needs that one file (about 1 KB).
+COPY --from=build /app/src/lib/phone.ts ./src/lib/phone.ts
+COPY package.json package-lock.json ./
 COPY prisma ./prisma
 COPY docs ./docs
 

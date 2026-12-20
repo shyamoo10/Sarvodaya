@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -72,6 +73,49 @@ describe('NODE_ENV safety', () => {
     expect(() => assertSafeNodeEnv({ ...local, hostingEnv: { FLY_APP_NAME: 'sarvodaya' } })).toThrow(
       /Refusing to start/,
     );
+  });
+
+  it('ships the lockfile, uses npm ci, and carries every file the seed imports', () => {
+    const dockerfile = readFileSync(path.resolve(process.cwd(), 'Dockerfile'), 'utf8');
+    const [depsStage = '', runtimeStage = ''] = dockerfile.split('AS runtime');
+
+    expect(depsStage).toMatch(/COPY package\.json package-lock\.json/);
+    expect(depsStage).toMatch(/RUN npm ci/);
+
+    // Every local module the seed script imports must exist in the runtime image.
+    const runtimeSources: string[] = [];
+    for (const line of runtimeStage.split('\n')) {
+      const fromBuild = /^COPY --from=build \/app\/(\S+) \.\/(\S+)$/.exec(line.trim());
+      const fromContext = /^COPY (\S+) \.\/(\S+)$/.exec(line.trim());
+      if (fromBuild) runtimeSources.push(fromBuild[1]!);
+      if (fromContext) runtimeSources.push(fromContext[1]!);
+    }
+
+    const seen = new Set<string>();
+    const pending = ['prisma/seed.ts'];
+    while (pending.length > 0) {
+      const file = pending.pop()!;
+      if (seen.has(file)) continue;
+      seen.add(file);
+      const source = readFileSync(path.resolve(process.cwd(), file), 'utf8');
+      const dir = path.dirname(file);
+      for (const match of source.matchAll(/from ['"](\.[^'"]+)['"]/g)) {
+        const imported = path.posix.normalize(path.posix.join(dir, match[1]!));
+        const candidates = [`${imported}.ts`, `${imported}/index.ts`, imported];
+        const resolved = candidates.find((candidate) =>
+          existsSync(path.resolve(process.cwd(), candidate)),
+        );
+        expect(resolved, `${file} imports ${match[1]}`).toBeTruthy();
+        pending.push(resolved!);
+      }
+    }
+
+    for (const file of seen) {
+      const covered = runtimeSources.some(
+        (src) => file === src || file.startsWith(`${src}/`),
+      );
+      expect(covered, `${file} must be copied into the runtime stage`).toBe(true);
+    }
   });
 
   it('treats Compose service names and loopback addresses as local', () => {
