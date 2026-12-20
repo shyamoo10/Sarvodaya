@@ -21,6 +21,11 @@ Every pull request updates this file.
 * **Access tokens now last 7 days by default** instead of 30 days (`JWT_EXPIRES_IN` default `7d`).
   `expiresInSeconds` in the login response shows the real value. The app should treat a `401`
   as "sign in again with OTP".
+* **Daily OTP SMS cap.** All OTP SMS sends share a global cap of 200 per UTC day by default
+  (`SMS_DAILY_LIMIT`). Over the cap `POST /auth/otp/request` answers `429
+  OTP_DAILY_LIMIT_REACHED` with `details.retryAfterSeconds` (seconds until UTC midnight), stores
+  no OTP, sends no SMS, and logs a warning. The message is "The daily limit for OTP SMS messages
+  has been reached. Please try again tomorrow or contact the shop."
 * The seed script now requires `SEED_ADMIN_PHONE` when `NODE_ENV=production` and refuses to run
   without it. No default admin phone is created in production.
 * `POST /admin/products/import` now rejects files that are not real `.xlsx` zip workbooks, files

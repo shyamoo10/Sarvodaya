@@ -4,7 +4,8 @@ import { ApiError } from '../../lib/http';
 import { ErrorCode } from '../../config/error-codes';
 import { prisma } from '../../lib/prisma';
 import { signAccessToken } from '../../lib/jwt';
-import { createOtp, checkOtp, otpStore } from './otp.store';
+import { logger } from '../../lib/logger';
+import { createOtp, checkOtp, otpStore, secondsUntilDailyReset } from './otp.store';
 import { smsSender } from './sms.provider';
 import { serializeUser } from '../users/user.serializer';
 
@@ -58,6 +59,22 @@ export async function requestOtp(input: {
       ErrorCode.OTP_RATE_LIMITED,
       'Too many OTP requests. Please try again later.',
       { retryAfterSeconds: env.otp.windowSeconds },
+    );
+  }
+
+  // Global daily SMS cap: bound what OTP delivery can cost and stop SMS floods.
+  const dailySmsCount = await otpStore.claimDailySmsSlot();
+  if (dailySmsCount > env.smsDailyLimit) {
+    const retryAfterSeconds = secondsUntilDailyReset();
+    logger.warn(
+      { dailySmsCount, smsDailyLimit: env.smsDailyLimit },
+      'Daily OTP SMS limit reached; refusing to send another OTP',
+    );
+    throw new ApiError(
+      429,
+      ErrorCode.OTP_DAILY_LIMIT_REACHED,
+      'The daily limit for OTP SMS messages has been reached. Please try again tomorrow or contact the shop.',
+      { retryAfterSeconds },
     );
   }
 

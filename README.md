@@ -154,6 +154,7 @@ defaults. `NODE_ENV` has no default and must always be set. The API loads values
 | `OTP_RESEND_COOLDOWN_SECONDS` | no | default `60` |
 | `OTP_REQUESTS_PER_WINDOW` / `OTP_WINDOW_SECONDS` | no | default 5 per phone per hour |
 | `OTP_REQUESTS_PER_IP_PER_WINDOW` | no | default 30 per IP per hour |
+| `SMS_DAILY_LIMIT` | no | default `200` OTP SMS messages per UTC day across all phones; over the cap the API answers `429 OTP_DAILY_LIMIT_REACHED` and logs a warning |
 | `DEV_FIXED_OTP` | no | default `123456`, ignored in production |
 | `OTP_SMS_PROVIDER` | in production | `MSG91` or `TWILIO`; production refuses to start when no provider is configured. Empty in development logs the OTP |
 | `MSG91_AUTH_KEY` / `MSG91_TEMPLATE_ID` | with MSG91 | MSG91 auth key and the approved OTP template id |
@@ -537,7 +538,8 @@ tests/                   Vitest + Supertest integration tests
   `CreditTerms` row (`SELECT ... FOR UPDATE`) and reads the outstanding balance inside the order
   transaction.
 * **OTP SMS.** MSG91 and Twilio senders are implemented behind `SmsSender`; production refuses
-  to start without one.
+  to start without one. Sends share a global daily cap (`SMS_DAILY_LIMIT`, default 200 per UTC day).
+  Over the cap the API answers `429 OTP_DAILY_LIMIT_REACHED` and logs a warning.
 * **API docs are off in production by default.** `/docs` is mounted only when `DOCS_ENABLED=true`
   in production (always on locally). Helmet's Content-Security-Policy is on for every route;
   only the docs routes remove it because Swagger UI needs inline scripts.

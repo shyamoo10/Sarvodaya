@@ -42,6 +42,29 @@ return {tostring(record['hash']), tostring(attempts)}
 const PHONE_COUNTER_KEY = (phone: string) => `otp:req:phone:${phone}`;
 const IP_COUNTER_KEY = (ip: string) => `otp:req:ip:${ip}`;
 
+/** Global daily SMS counter, keyed by the UTC date (YYYY-MM-DD). */
+export function dailySmsCounterKey(now: Date = new Date()): string {
+  return `otp:sms:daily:${now.toISOString().slice(0, 10)}`;
+}
+
+/** Seconds left until the daily SMS quota resets at the next UTC midnight. */
+export function secondsUntilDailyReset(now: Date = new Date()): number {
+  const nextMidnight = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate() + 1,
+  );
+  return Math.max(1, Math.ceil((nextMidnight - now.getTime()) / 1000));
+}
+
+const CLAIM_DAILY_SMS_SCRIPT = `
+local count = redis.call('INCR', KEYS[1])
+if count == 1 then
+  redis.call('EXPIRE', KEYS[1], ARGV[1])
+end
+return count
+`;
+
 export type StoredOtp = {
   otpRequestId: string;
   hash: string;
@@ -87,6 +110,17 @@ export const otpStore = {
       await redis.expire(key, windowSeconds);
     }
     return count;
+  },
+
+  /** Claims one OTP SMS send from today's global quota and returns the count. */
+  async claimDailySmsSlot(now: Date = new Date()): Promise<number> {
+    const count = await redis.eval(
+      CLAIM_DAILY_SMS_SCRIPT,
+      1,
+      dailySmsCounterKey(now),
+      String(secondsUntilDailyReset(now)),
+    );
+    return Number(count);
   },
 
   counterKeys: { phone: PHONE_COUNTER_KEY, ip: IP_COUNTER_KEY },

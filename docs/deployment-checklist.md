@@ -60,6 +60,7 @@ one is missing or a secret is too short, which is deliberate.
 | `DEV_FIXED_OTP_ENABLED` | `false` (the fixed OTP is hard-disabled in production anyway) |
 | `RATE_LIMIT_WINDOW_SECONDS` / `RATE_LIMIT_MAX` | per-IP limit for all `/api/v1` routes; defaults `60` and `300` |
 | `PAYMENT_RATE_LIMIT_WINDOW_SECONDS` / `PAYMENT_RATE_LIMIT_MAX` | stricter per-IP limit for checkout and payment routes; defaults `60` and `30` |
+| `SMS_DAILY_LIMIT` | default `200` OTP SMS messages per UTC day across all phones; over the cap the API answers `429` and logs a warning |
 | `ONLINE_ORDER_EXPIRY_MINUTES` | default `60`; unpaid ONLINE orders older than this are cancelled and their stock restored |
 | `SEED_ADMIN_PHONE` | required by the seed script in production (no default); the seed refuses to run without it |
 | `SEED_*` | other seed settings: admin name/company and which sample data to create |

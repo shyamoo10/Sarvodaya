@@ -54,6 +54,8 @@ const rawEnvSchema = z.object({
   OTP_REQUESTS_PER_WINDOW: z.coerce.number().int().positive().default(5),
   OTP_WINDOW_SECONDS: z.coerce.number().int().positive().default(3600),
   OTP_REQUESTS_PER_IP_PER_WINDOW: z.coerce.number().int().positive().default(30),
+  // Global cap on OTP SMS messages per UTC day, to bound SMS cost and abuse.
+  SMS_DAILY_LIMIT: z.coerce.number().int().positive().default(200),
 
   DEV_FIXED_OTP: z
     .string()
@@ -245,6 +247,7 @@ export const env = {
     whatsappProviderKey: raw.WHATSAPP_PROVIDER_KEY ?? '',
     whatsappSenderNumber: raw.WHATSAPP_SENDER_NUMBER ?? '',
   },
+  smsDailyLimit: raw.SMS_DAILY_LIMIT,
   onlineOrderExpiryMinutes: raw.ONLINE_ORDER_EXPIRY_MINUTES,
   invoice: {
     shopName: raw.SHOP_NAME,

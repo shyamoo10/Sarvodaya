@@ -11,7 +11,11 @@ paths:
 
         (`resendAfterSeconds`). Blocked accounts cannot request an OTP. The response is the same
 
-        for a new and an existing phone number: it does not say whether an account exists.
+        for a new and an existing phone number: it does not say whether an account exists. OTP SMS
+
+        sends share a global daily cap (`SMS_DAILY_LIMIT`, default 200); when it is reached the
+
+        endpoint answers `429 OTP_DAILY_LIMIT_REACHED`.
 
         '
       requestBody:
@@ -49,7 +53,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '429':
-          description: 'OTP_RATE_LIMITED or OTP_RESEND_TOO_SOON, both with details.retryAfterSeconds.'
+          description: 'OTP_RATE_LIMITED, OTP_RESEND_TOO_SOON or OTP_DAILY_LIMIT_REACHED, all with details.retryAfterSeconds.'
           content:
             application/json:
               schema:

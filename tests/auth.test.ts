@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AccountType } from '@prisma/client';
 import { API, TEST_OTP, api, auth, createCustomer, signUpOrLogin } from './helpers';
 import { prisma } from '../src/lib/prisma';
 import { redis } from '../src/lib/redis';
-import { isFixedOtpEnabled } from '../src/config/env';
+import { env, isFixedOtpEnabled } from '../src/config/env';
+import { logger } from '../src/lib/logger';
 
 const PHONE = '9876500001';
 
@@ -68,6 +69,23 @@ describe('POST /auth/otp/request', () => {
 
     expect(response.status).toBe(429);
     expect(response.body.error.code).toBe('OTP_RATE_LIMITED');
+  });
+
+  it('stops sending OTP SMS when the daily limit is reached and logs a warning', async () => {
+    const { dailySmsCounterKey } = await import('../src/modules/auth/otp.store');
+    await redis.set(dailySmsCounterKey(), String(env.smsDailyLimit), 'EX', 3600);
+    const warn = vi.spyOn(logger, 'warn');
+
+    const response = await api().post(`${API}/auth/otp/request`).send({ phone: PHONE });
+
+    expect(response.status).toBe(429);
+    expect(response.body.error.code).toBe('OTP_DAILY_LIMIT_REACHED');
+    expect(response.body.error.message).toContain('daily limit');
+    expect(response.body.error.details.retryAfterSeconds).toBeGreaterThan(0);
+    expect(warn).toHaveBeenCalled();
+    // No OTP is stored and no SMS is sent once the cap is reached.
+    await expect(redis.get(`otp:${PHONE}`)).resolves.toBeNull();
+    warn.mockRestore();
   });
 
   it('refuses to send an OTP to a blocked account', async () => {
