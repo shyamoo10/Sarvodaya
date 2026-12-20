@@ -126,7 +126,7 @@ schemas:
         - Bearer
       expiresInSeconds:
         type: integer
-        example: 2592000
+        example: 604800
       user:
         $ref: '#/components/schemas/User'
       isNewUser:

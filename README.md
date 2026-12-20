@@ -148,7 +148,7 @@ defaults. `NODE_ENV` has no default and must always be set. The API loads values
 | `DOCS_ENABLED` | no | default `false`. In production `/docs` is served only when `DOCS_ENABLED=true`; outside production it is always served |
 | `RATE_LIMIT_WINDOW_SECONDS` / `RATE_LIMIT_MAX` | no | default `60` seconds and `300` requests per IP for every `/api/v1` route |
 | `PAYMENT_RATE_LIMIT_WINDOW_SECONDS` / `PAYMENT_RATE_LIMIT_MAX` | no | default `60` seconds and `30` requests per IP for checkout and payment routes |
-| `JWT_EXPIRES_IN` | no | default `30d` |
+| `JWT_EXPIRES_IN` | no | default `7d` |
 | `OTP_TTL_SECONDS` | no | default `300` (5 minutes) |
 | `OTP_MAX_ATTEMPTS` | no | default `5` |
 | `OTP_RESEND_COOLDOWN_SECONDS` | no | default `60` |

@@ -12,7 +12,8 @@ process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL = resolveTestDatabaseUrl();
 process.env.REDIS_URL = resolveTestRedisUrl();
 process.env.JWT_SECRET ??= 'test-jwt-secret-that-is-long-enough-1234';
-process.env.JWT_EXPIRES_IN ??= '30d';
+// Use the built-in default so the tests check it, never a value from .env.
+delete process.env.JWT_EXPIRES_IN;
 process.env.OTP_HASH_SECRET ??= 'test-otp-hash-secret-that-is-long-enough';
 process.env.CORS_ORIGINS ??= 'http://localhost:5173';
 process.env.DEV_FIXED_OTP ??= '123456';

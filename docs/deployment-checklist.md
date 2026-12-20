@@ -50,6 +50,7 @@ one is missing or a secret is too short, which is deliberate.
 | `DATABASE_URL` | PostgreSQL connection string |
 | `REDIS_URL` | Redis connection string |
 | `JWT_SECRET` | `openssl rand -hex 32`, unique per environment |
+| `JWT_EXPIRES_IN` | token lifetime; default `7d` |
 | `OTP_HASH_SECRET` | a second, different `openssl rand -hex 32` |
 | `CORS_ORIGINS` | the exact web/app origins; production refuses to start with `*` |
 | `DOCS_ENABLED` | `false` (default) keeps `/docs` private in production; set `true` to serve the API reference |

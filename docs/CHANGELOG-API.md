@@ -18,6 +18,9 @@ Every pull request updates this file.
   `devOtp` (outside production only) are unchanged. `POST /api/v1/auth/otp/verify` still returns
   `isNewUser`.
 * `docs/schemas.openapi.yaml` (`OtpRequestResult`) and `docs/api.paths.yaml` are updated to match.
+* **Access tokens now last 7 days by default** instead of 30 days (`JWT_EXPIRES_IN` default `7d`).
+  `expiresInSeconds` in the login response shows the real value. The app should treat a `401`
+  as "sign in again with OTP".
 * The seed script now requires `SEED_ADMIN_PHONE` when `NODE_ENV=production` and refuses to run
   without it. No default admin phone is created in production.
 * `POST /admin/products/import` now rejects files that are not real `.xlsx` zip workbooks, files
