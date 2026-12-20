@@ -51,8 +51,14 @@ one is missing or a secret is too short, which is deliberate.
 | `REDIS_URL` | Redis connection string |
 | `JWT_SECRET` | `openssl rand -hex 32`, unique per environment |
 | `OTP_HASH_SECRET` | a second, different `openssl rand -hex 32` |
-| `CORS_ORIGINS` | the exact web/app origins; never `*` in production |
+| `CORS_ORIGINS` | the exact web/app origins; production refuses to start with `*` |
+| `OTP_SMS_PROVIDER` | `MSG91` or `TWILIO`; production refuses to start without a configured provider |
+| `MSG91_AUTH_KEY` / `MSG91_TEMPLATE_ID` | MSG91 auth key and approved OTP template id (with `MSG91`) |
+| `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM_NUMBER` | Twilio credentials and E.164 sender number (with `TWILIO`) |
 | `DEV_FIXED_OTP_ENABLED` | `false` (the fixed OTP is hard-disabled in production anyway) |
+| `RATE_LIMIT_WINDOW_SECONDS` / `RATE_LIMIT_MAX` | per-IP limit for all `/api/v1` routes; defaults `60` and `300` |
+| `PAYMENT_RATE_LIMIT_WINDOW_SECONDS` / `PAYMENT_RATE_LIMIT_MAX` | stricter per-IP limit for checkout and payment routes; defaults `60` and `30` |
+| `ONLINE_ORDER_EXPIRY_MINUTES` | default `60`; unpaid ONLINE orders older than this are cancelled and their stock restored |
 | `SEED_*` | only used by the seed script |
 | `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | needed for online payment |
 | `RAZORPAY_WEBHOOK_SECRET` | the secret set in the Razorpay dashboard |
@@ -70,7 +76,8 @@ Never commit `.env`. On a platform, use its secret store.
 - [ ] `GET /docs` opens the API reference (disable it publicly if the shop does not want
       the contract visible).
 - [ ] Log in with the seeded admin phone (`SEED_ADMIN_PHONE`) using the real OTP flow, and
-      change the phone to the owner's if the default was used.
+      change the phone to the owner's if the default was used. The OTP must arrive by SMS, which
+      proves the `OTP_SMS_PROVIDER` settings work.
 - [ ] `GET /admin/dashboard` answers with empty but valid data.
 - [ ] Place one real test order end to end: add to cart, checkout with cash on delivery,
       open the invoice PDF, move it to PACKED / OUT_FOR_DELIVERY / DELIVERED, and confirm
@@ -87,8 +94,10 @@ Never commit `.env`. On a platform, use its secret store.
 - [ ] `npm ci && npx prisma migrate deploy && npm run build`, then restart.
 - [ ] Do **not** run `npm run seed` again unless you want sample data on that environment;
       it is safe but unnecessary.
-- [ ] Check `/health` and the logs for `Notification worker run failed` or
+- [ ] Check `/health` and the logs for `Background worker run failed` or
       `Could not write the audit log`.
+- [ ] After the security-hardening release, every token issued before the deploy is rejected
+      (`tokenVersion` is new), so every app user signs in once again with OTP.
 - [ ] Read `docs/CHANGELOG-API.md` for the release and tell the frontend developer what
       changed.
 
@@ -121,8 +130,9 @@ Never commit `.env`. On a platform, use its secret store.
 ## 8. What is intentionally not handled here
 
 - **TLS** terminates at the platform or reverse proxy, not in this app.
-- **SMS/push/WhatsApp providers** are behind an interface and intentionally unimplemented:
-  without a key the message is logged; with a key and no integration the attempt fails
-  loudly and is retried. Implement `NotificationProvider` before setting a key.
+- **Push, WhatsApp and order-notification SMS providers** are still behind the
+  `NotificationProvider` interface and unimplemented: without a key the message is logged; with a
+  key and no integration the attempt fails loudly and is retried. The login OTP SMS is real
+  when `OTP_SMS_PROVIDER` is set (MSG91 or Twilio).
 - **Tax filing** (CGST/SGST splits) is the accountant's job. The invoice records exactly
   what the buyer was charged.

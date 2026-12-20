@@ -8,8 +8,10 @@ A laptop demo of the real API: real PostgreSQL, real Redis, real HTTP. Payments 
 ## 0. Why not `docker compose up` for the API
 
 `docker-compose.yml` runs the `api` service with `NODE_ENV=production`. In production the fixed
-development OTP is **hard-disabled** (by design) and there is no real SMS provider, so you could
-not log in. It also serves no `/demo` page, because that page is development-only.
+development OTP is **hard-disabled** (by design) and the API refuses to start unless an OTP SMS
+provider is configured (`OTP_SMS_PROVIDER=MSG91` or `TWILIO` with its key), so without those
+settings you could not log in. It also serves no `/demo` page, because that page is
+development-only.
 
 So: start only the data services with Docker, and run the API itself locally in development mode.
 
@@ -162,10 +164,9 @@ are doing.
 ## 5. What is NOT built (say it out loud)
 
 - **Refunds.** No refund API and no refund webhook handling (`refund.*` is acknowledged and ignored).
-- **Unpaid-order expiry.** An ONLINE order that is never paid stays `PENDING` forever; no cron job
-  cancels it, and no stock is released.
-- **Real SMS / WhatsApp / push.** Messages are queued in the database and *logged*, not delivered:
-  there are no provider keys.
+- **Push / WhatsApp / order-notification SMS.** Order messages are queued in the database and
+  *logged*, not delivered: their providers are not implemented. The login OTP SMS is different -
+  it sends for real through MSG91 or Twilio once `OTP_SMS_PROVIDER` and its key are set.
 - **Quotation system.** Prices are automatic; there is no quote-and-approve step.
 - **Admin screens.** The admin surface is an API; `/demo` has only the few buttons needed here.
 - **A second payment gateway.** Razorpay only.
@@ -200,7 +201,8 @@ owner changed.
 
 | Symptom | Cause and fix |
 | --- | --- |
-| API exits on start with "Invalid environment configuration" | a required variable is missing: `DATABASE_URL`, `JWT_SECRET` (32+ chars) or `OTP_HASH_SECRET` (32+ chars) |
+| API exits on start with "Invalid environment configuration" | a required variable is missing: `NODE_ENV`, `DATABASE_URL`, `JWT_SECRET` (32+ chars) or `OTP_HASH_SECRET` (32+ chars) |
+| API refuses to start with `NODE_ENV="development"` | non-production is only allowed on a local machine (local database and Redis, no hosting marker) |
 | `ECONNREFUSED 127.0.0.1:5432` | Postgres is not running: `docker compose up -d postgres` |
 | `ECONNREFUSED 127.0.0.1:6379` or "Redis is not reachable" on `npm test` | Redis is not running: `docker compose up -d redis` |
 | OTP not accepted | you are running with `NODE_ENV=production` (the fixed OTP is disabled). Use `npm run dev`, not the compose `api` service. For a new phone number, `verify` also needs `accountType` and `name` |
@@ -225,3 +227,8 @@ owner changed.
   duplicate delivery is a no-op.
 - `/demo` is only mounted when `NODE_ENV !== "production"`; the fixed OTP is disabled in
   production; no key or secret is embedded in the page (the public key id arrives from the API).
+- Every `/api/v1` route is rate limited per IP, with a stricter shared bucket for checkout and the
+  payment routes. A request over the limit answers `429 RATE_LIMITED` with a `Retry-After` header.
+- `POST /auth/logout` revokes all tokens for the account. Unpaid ONLINE orders older than
+  `ONLINE_ORDER_EXPIRY_MINUTES` (default 60) are cancelled by the background worker and their
+  stock is returned once.

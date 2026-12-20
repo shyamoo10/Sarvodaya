@@ -21,13 +21,15 @@ All money is integer **paise** (`23700` = ₹237.00). Send `Authorization: Beare
 | --- | --- | --- |
 | POST | `/auth/otp/request` | `{ phone }` → `isNewUser`, `resendAfterSeconds`, and `devOtp` outside production |
 | POST | `/auth/otp/verify` | `{ phone, otp, accountType?, name? }` — `accountType` + `name` only for a new account |
+| POST | `/auth/logout` | revokes every token for the account (all devices) |
 | GET | `/auth/me` | the account behind the token |
 | GET / PATCH | `/me` | profile; `companyName` and `gstNumber` optional |
 | GET / POST | `/me/addresses`, `/me/project-sites` | CRUD at `/{id}` |
 
 Fixed development OTP: `123456`. Admin accounts exist only through the seed script.
 A blocked account answers `403 USER_BLOCKED` — clear the token and show a "contact the
-shop" screen.
+shop" screen. `POST /auth/logout` revokes every token issued so far (all devices); treat any
+`401 UNAUTHORIZED` as "sign in again with OTP".
 
 ## Catalogue
 
@@ -61,7 +63,9 @@ Checkout body: `addressId?`, `deliveryDate` (`YYYY-MM-DD`, today or later), `del
 `CASH_ON_DELIVERY`). Send an `Idempotency-Key` header (8–128 chars) so a double tap returns
 the same order (`200` + `Idempotent-Replayed: true`) instead of placing a second one.
 Display prices from the order, never recompute. Statuses move one way:
-`CONFIRMED → PACKED → OUT_FOR_DELIVERY → DELIVERED`, or `CANCELLED`.
+`CONFIRMED → PACKED → OUT_FOR_DELIVERY → DELIVERED`, or `CANCELLED`. An ONLINE order still unpaid
+after `ONLINE_ORDER_EXPIRY_MINUTES` (default 60) becomes `CANCELLED` automatically, with
+`cancelReason: "Online payment was not completed in time"` and its stock restored.
 
 ## Invoices and messages
 
@@ -105,7 +109,8 @@ nothing to call.
 `OUT_OF_DELIVERY_RANGE` (400, polite notice with an alternative), `CREDIT_LIMIT_EXCEEDED`
 (400, `details.availablePaise`), `INVALID_ORDER_STATUS_CHANGE` (409,
 `details.allowedNextStatuses`), `CHARGE_ALREADY_WAIVED` (409), `REPORT_RANGE_INVALID` (400),
-`NOTIFICATION_NOT_RETRYABLE` (409). The full list lives in `src/config/error-codes.ts`.
+`NOTIFICATION_NOT_RETRYABLE` (409), `RATE_LIMITED` (429, `details.retryAfterSeconds` and a
+`Retry-After` header). The full list lives in `src/config/error-codes.ts`.
 
 ## Practical notes
 
@@ -113,4 +118,6 @@ nothing to call.
   `404`, the same as a missing order.
 - Reports are binary: read `Content-Disposition` for the file name and save the bytes.
 - Nothing is cached server-side, so refresh the dashboard after a status change.
+- Rate limits are per IP: 300 requests per minute on every `/api/v1` route and 30 per minute
+  shared by checkout and payment routes. Show `details.retryAfterSeconds` when you get `429`.
 - Per-step detail for the frontend is in `docs/CHANGELOG-API.md`.

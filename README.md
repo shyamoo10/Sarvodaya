@@ -215,6 +215,7 @@ health check: `/health`.
 | --- | --- | --- |
 | POST | `/auth/otp/request` | public |
 | POST | `/auth/otp/verify` | public |
+| POST | `/auth/logout` | Bearer |
 | GET | `/auth/me` | Bearer |
 | GET / PATCH | `/me` | Bearer |
 | GET / POST | `/me/addresses` | Bearer |
@@ -311,9 +312,11 @@ frontend developer.
    `ADMIN` is rejected: admin accounts come only from the seed script.
 3. OTPs are single use and scoped to the phone number.
 
-SMS delivery is stubbed in Step 1 behind the `SmsSender` interface in
-`src/modules/auth/sms.provider.ts`; the OTP is logged to the server console in non-production.
-Implementing MSG91/Twilio/etc. means writing one class — no route or service changes.
+SMS delivery is behind the `SmsSender` interface in `src/modules/auth/sms.provider.ts`.
+Set `OTP_SMS_PROVIDER=MSG91` (with `MSG91_AUTH_KEY` and `MSG91_TEMPLATE_ID`) or
+`OTP_SMS_PROVIDER=TWILIO` (with `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`)
+to send real codes. In development and test an unset provider logs the OTP; production refuses
+to start without a configured provider.
 
 ## Catalogue and Excel import
 
@@ -435,7 +438,11 @@ customer and contractor lists with their totals, the Excel sales and order
 reports including the invalid date range, the audit log (who changed what, reads and failed
 changes not logged, admin only), the notification queue (placed on checkout, confirmed,
 dispatched and delivered, push plus SMS, retries and the admin retry), and invoices (a bill
-without GST, a tax invoice with a buyer GSTIN, the PDF, and the frozen amount).
+without GST, a tax invoice with a buyer GSTIN, the PDF, and the frozen amount). The security
+hardening tests cover the NODE_ENV, CORS and OTP SMS start checks, parallel OTP guesses,
+simultaneous credit checkouts, unpaid online-order expiry (including a paid order that is never
+expired), token revocation on logout, the general and stricter rate limits, and the MSG91 and
+Twilio request payloads.
 
 ## Isolation, indexes and the final review
 
@@ -472,8 +479,8 @@ src/
   routes.ts              mounts every module router
   config/                validated env and the stable error-code list
   lib/                   Prisma, Redis, JWT, OTP hashing, geo, HTTP helpers, logger
-  middleware/            request id, auth, admin guard, validation, error handler
-  modules/auth/          OTP request/verify, OTP store, SMS provider interface
+  middleware/            request id, auth, admin guard, validation, rate limits, error handler
+  modules/auth/          OTP request/verify, OTP store, logout, MSG91 and Twilio SMS senders
   modules/users/         profile, saved addresses, project sites
   modules/catalog/       categories, products, admin CRUD, Excel import
   modules/pricing/       pricing engine, settings, contractor prices, bulk and contractor rules
@@ -510,13 +517,45 @@ docs/
 tests/                   Vitest + Supertest integration tests
 ```
 
+## Security hardening
+
+* **NODE_ENV is required.** There is no default. Non-production is refused when the database or
+  Redis is not local, or a hosting platform marker is set, and production refuses `CORS_ORIGINS=*`.
+* **Rate limits.** Every `/api/v1` route is limited per IP (default 300 requests per 60 seconds).
+  Checkout and payment routes share a stricter bucket (default 30 per 60 seconds). Over the limit:
+  `429 RATE_LIMITED` with `details.retryAfterSeconds` and a `Retry-After` header. Controlled by
+  `RATE_LIMIT_*` and `PAYMENT_RATE_LIMIT_*`.
+* **OTP attempts are atomic.** A Lua script claims one attempt in Redis before the code is
+  compared, so parallel guesses cannot exceed `OTP_MAX_ATTEMPTS`.
+* **Logout revokes tokens.** `POST /auth/logout` increments `User.tokenVersion`; every token
+  carries the version and `requireAuth` rejects a mismatch with `401 UNAUTHORIZED`.
+* **Unpaid online orders expire.** The background worker cancels ONLINE orders still unpaid after
+  `ONLINE_ORDER_EXPIRY_MINUTES` (default 60) and restores their stock exactly once through the
+  shared cancellation code, which locks the order row first.
+* **Credit limit is checked under a lock.** Pay-later checkout locks the contractor's
+  `CreditTerms` row (`SELECT ... FOR UPDATE`) and reads the outstanding balance inside the order
+  transaction.
+* **OTP SMS.** MSG91 and Twilio senders are implemented behind `SmsSender`; production refuses
+  to start without one.
+
+## What is not built
+
+* **Refunds.** No refund API; `refund.*` webhooks are acknowledged and ignored.
+* **Push, WhatsApp and order-notification SMS providers.** Order notifications are queued and
+  logged; only the login OTP SMS has a real sender (MSG91 or Twilio). Push, WhatsApp and
+  notification SMS still use the logging stub (setting a key without an integration fails loudly).
+* **Quotation system.** Prices are automatic; there is no quote-and-approve step.
+* **Admin screens.** The admin surface is an API; `/demo` has only the few buttons needed for a
+  local demo.
+* **A second payment gateway.** Razorpay only.
+* **Partial online payments.** Online payment always takes the full amount due.
+
 ## Workflow
 
 * `main` is always deployable; every step is a branch plus a pull request.
 * CI must be green before merging: `npm install`, `prisma generate`, `prisma migrate deploy`,
   `npm run typecheck`, `npm test`.
-* `package-lock.json` is not committed yet (the first clone generates it). Commit the lockfile
-  once your local install produces it so later builds are reproducible; `npm install` and CI
-  honour it automatically.
+* `package-lock.json` is committed: the Docker build installs with `npm ci` from the lockfile,
+  and CI installs from the same lockfile.
 * Every PR updates `docs/CHANGELOG-API.md`.
 * Secrets only ever live in environment variables; `.env` is git-ignored.

@@ -5,6 +5,59 @@ Every pull request updates this file.
 
 ---
 
+## Security hardening
+
+**Branch:** `security-hardening`
+**Version:** v1.5.0
+
+### Added endpoints
+
+| Method | Path | Auth | Purpose |
+| ------ | ---- | ---- | ------- |
+| POST | `/api/v1/auth/logout` | Bearer | Revoke every token issued for this account |
+
+### Error codes introduced
+
+`RATE_LIMITED` (429, with `details.retryAfterSeconds` and a `Retry-After` header).
+
+### Notes for the frontend
+
+* **Logout:** call `POST /auth/logout` with the current bearer token. It answers
+  `{ success: true, data: { loggedOut: true } }`. After this, every token issued before the call
+  (on every device) answers `401 UNAUTHORIZED`; sign in again with OTP to get a fresh token.
+* **Tokens from before this release stop working once.** The token now carries the account's
+  `tokenVersion`; a token without it, or with an older value, is rejected with `401 UNAUTHORIZED`.
+  Treat a `401` as "sign in again".
+* **Rate limits:** every `/api/v1` route allows 300 requests per IP per minute by default
+  (`RATE_LIMIT_WINDOW_SECONDS`, `RATE_LIMIT_MAX`). Checkout (`POST /orders`,
+  `POST /orders/{id}/payments/online`) and payment routes (`/payments/razorpay/verify`, the
+  webhook) share a stricter bucket of 30 per IP per minute (`PAYMENT_RATE_LIMIT_*`). Over the
+  limit the API answers `429 RATE_LIMITED` in the usual error envelope, with
+  `details.retryAfterSeconds` and a `Retry-After` header. Show "Please try again in N seconds".
+* **Unpaid ONLINE orders expire:** an ONLINE order still unpaid after
+  `ONLINE_ORDER_EXPIRY_MINUTES` (default 60) is cancelled automatically with
+  `cancelReason: "Online payment was not completed in time"`, its stock is restored, and the
+  timeline gets a `CANCELLED` entry with `changedBy: null`. No new status or field. Treat it as
+  any other cancelled order; `payment.canPayOnline` becomes false.
+* **Production start requirements (for whoever deploys):** `NODE_ENV` is required; production
+  refuses `CORS_ORIGINS=*` and refuses to start without an OTP SMS provider
+  (`OTP_SMS_PROVIDER=MSG91` or `TWILIO`, with its key). Local development is unchanged.
+* **Other changes that keep the same contract:** parallel OTP guesses can no longer exceed
+  `OTP_MAX_ATTEMPTS`; pay-later checkout checks the credit limit under a row lock inside the
+  order transaction; the container image can run `npm run seed`; the login OTP SMS goes through
+  MSG91 or Twilio when configured. `docs/api.paths.yaml` (served at `/docs/openapi.yaml`) gained
+  `POST /auth/logout`.
+
+### Changed
+
+* New tests: `tests/order-expiry.test.ts`, `tests/rate-limit.test.ts`,
+  `tests/sms-provider.test.ts`, `tests/hardening-config.test.ts`; updated
+  `tests/auth.test.ts` and `tests/credit.test.ts`.
+* README and the deployment checklist describe the new environment variables and what is still
+  not built.
+
+---
+
 ## Step 6 - Final review
 
 **Branch:** `step-6-final-review`
