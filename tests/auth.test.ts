@@ -191,6 +191,42 @@ describe('POST /auth/otp/verify', () => {
     expect(correctAfterLock.body.error.code).toBe('OTP_EXPIRED');
   });
 
+  it('holds the attempt limit when many wrong guesses arrive at once', async () => {
+    await api().post(`${API}/auth/otp/request`).send({ phone: PHONE }).expect(200);
+
+    const guesses = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        api()
+          .post(`${API}/auth/otp/verify`)
+          .send({ phone: PHONE, otp: '000000', accountType: 'CUSTOMER', name: 'Ramesh Kumar' }),
+      ),
+    );
+
+    const codes = guesses.map((guess) => guess.body.error?.code ?? guess.status);
+    // Only the first OTP_MAX_ATTEMPTS guesses are evaluated: 4 report a wrong
+    // code and the 5th locks the OTP. Every later guess is refused unseen, as
+    // locked out (429) or, once the OTP row is gone, as expired (400).
+    expect(codes.filter((code) => code === 'OTP_INVALID')).toHaveLength(4);
+    const refusedUnseen = codes.filter(
+      (code) => code === 'OTP_MAX_ATTEMPTS' || code === 'OTP_EXPIRED',
+    );
+    expect(refusedUnseen).toHaveLength(16);
+    expect(guesses.every((guess) => [400, 429].includes(guess.status))).toBe(true);
+
+    // The stored counter never went above the limit.
+    const stored = await redis.get(`otp:${PHONE}`);
+    expect(stored).toBeNull();
+
+    // Even the correct code cannot be used after the lock.
+    const correct = await api().post(`${API}/auth/otp/verify`).send({
+      phone: PHONE,
+      otp: TEST_OTP,
+      accountType: 'CUSTOMER',
+      name: 'Ramesh Kumar',
+    });
+    expect(correct.body.error.code).toBe('OTP_EXPIRED');
+  });
+
   it('reports an expired (missing) OTP', async () => {
     const response = await api()
       .post(`${API}/auth/otp/verify`)

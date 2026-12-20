@@ -6,6 +6,39 @@ import { generateOtp, hashOtp, safeCompare } from '../../lib/otp';
 
 const OTP_KEY = (phone: string) => `otp:${phone}`;
 const COOLDOWN_KEY = (phone: string) => `otp:cooldown:${phone}`;
+
+/**
+ * Atomically claims one attempt on the stored OTP.
+ *
+ * Reading the record, checking the limit and writing the new attempt count
+ * happen in one Redis script, so simultaneous guesses can never all read the
+ * same count and slip past the limit. Returns "missing" when there is no OTP,
+ * "blocked" when the limit is already reached, or the stored hash and the
+ * attempt number this guess just claimed.
+ */
+const CLAIM_ATTEMPT_SCRIPT = `
+local raw = redis.call('GET', KEYS[1])
+if not raw then
+  return {'missing'}
+end
+local record = cjson.decode(raw)
+local attempts = tonumber(record['attempts']) or 0
+local maxAttempts = tonumber(ARGV[1])
+if attempts >= maxAttempts then
+  redis.call('DEL', KEYS[1], KEYS[2])
+  return {'blocked'}
+end
+attempts = attempts + 1
+record['attempts'] = attempts
+local ttl = redis.call('TTL', KEYS[1])
+local encoded = cjson.encode(record)
+if ttl > 0 then
+  redis.call('SET', KEYS[1], encoded, 'EX', ttl)
+else
+  redis.call('SET', KEYS[1], encoded)
+end
+return {tostring(record['hash']), tostring(attempts)}
+`;
 const PHONE_COUNTER_KEY = (phone: string) => `otp:req:phone:${phone}`;
 const IP_COUNTER_KEY = (ip: string) => `otp:req:ip:${ip}`;
 
@@ -94,24 +127,29 @@ export async function checkOtp(
   phone: string,
   otp: string,
 ): Promise<{ status: 'ok' } | { status: 'invalid'; remainingAttempts: number } | { status: 'missing' } | { status: 'blocked' }> {
-  const record = await otpStore.read(phone);
-  if (!record) return { status: 'missing' };
+  // Claim one attempt atomically before comparing. Only the first
+  // OTP_MAX_ATTEMPTS guesses get an attempt number; later guesses are blocked
+  // without their code being evaluated.
+  const claimed = (await redis.eval(
+    CLAIM_ATTEMPT_SCRIPT,
+    2,
+    OTP_KEY(phone),
+    COOLDOWN_KEY(phone),
+    String(env.otp.maxAttempts),
+  )) as string[];
 
-  if (record.attempts >= env.otp.maxAttempts) {
-    await otpStore.remove(phone);
-    return { status: 'blocked' };
-  }
+  if (claimed[0] === 'missing') return { status: 'missing' };
+  if (claimed[0] === 'blocked') return { status: 'blocked' };
 
+  const storedHash = claimed[0] ?? '';
+  const attempts = Number(claimed[1] ?? env.otp.maxAttempts);
   const expected = hashOtp(phone, otp, env.otpHashSecret);
-  if (!safeCompare(expected, record.hash)) {
-    const attempts = record.attempts + 1;
+  if (!safeCompare(expected, storedHash)) {
     const remainingAttempts = Math.max(0, env.otp.maxAttempts - attempts);
     if (remainingAttempts === 0) {
       await otpStore.remove(phone);
       return { status: 'blocked' };
     }
-    const ttl = await redis.ttl(OTP_KEY(phone));
-    await otpStore.write(phone, { ...record, attempts }, ttl > 0 ? ttl : env.otp.ttlSeconds);
     return { status: 'invalid', remainingAttempts };
   }
 
