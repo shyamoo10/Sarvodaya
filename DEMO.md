@@ -30,7 +30,7 @@ Then set, in `.env`:
 
 | Variable | Value for the demo |
 | --- | --- |
-| `NODE_ENV` | `development` (required: enables the fixed OTP and `/demo`) |
+| `NODE_ENV` | `development` (required, no default: enables the fixed OTP and `/demo`). The API refuses to start when it is missing, or when it is not `production` and the database or Redis is not local |
 | `PORT` | `3000` |
 | `DATABASE_URL` | `postgresql://sarvodaya:sarvodaya@localhost:5432/sarvodaya?schema=public` |
 | `REDIS_URL` | `redis://localhost:6379` |

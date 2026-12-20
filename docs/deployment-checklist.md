@@ -45,7 +45,7 @@ one is missing or a secret is too short, which is deliberate.
 
 | Variable | Notes |
 | --- | --- |
-| `NODE_ENV` | `production` |
+| `NODE_ENV` | `production`; required, no default. A non-production value is refused when the database or Redis is not local, or when a hosting platform marker is set |
 | `PORT` | the port the platform routes to |
 | `DATABASE_URL` | PostgreSQL connection string |
 | `REDIS_URL` | Redis connection string |

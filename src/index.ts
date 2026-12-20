@@ -1,11 +1,21 @@
 import { createApp } from './app';
 import { env } from './config/env';
+import { assertSafeNodeEnv } from './config/runtime-guard';
 import { logger } from './lib/logger';
 import { prisma } from './lib/prisma';
 import { redis } from './lib/redis';
 import { startNotificationWorker } from './modules/notifications/notification.worker';
 
 async function main(): Promise<void> {
+  // NODE_ENV is required, and non-production is only accepted on a local machine.
+  const mode = assertSafeNodeEnv({
+    nodeEnv: env.nodeEnv,
+    databaseUrl: env.databaseUrl,
+    redisUrl: env.redisUrl,
+    hostingEnv: process.env,
+  });
+  logger.info({ mode }, 'Runtime environment check passed');
+
   const app = createApp();
 
   const server = app.listen(env.port, '0.0.0.0', () => {

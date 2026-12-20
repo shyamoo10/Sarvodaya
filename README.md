@@ -134,11 +134,12 @@ The test database (`sarvodaya_test`) is created for you the first time you run
 ## Environment variables
 
 Everything is declared in [`src/config/env.ts`](src/config/env.ts), which also holds the
-defaults. The API loads values from the `.env` file in the project root only. Never commit
-`.env`: it is git-ignored.
+defaults. `NODE_ENV` has no default and must always be set. The API loads values from the
+`.env` file in the project root only. Never commit `.env`: it is git-ignored.
 
 | Variable | Required | Notes |
 | --- | --- | --- |
+| `NODE_ENV` | yes | no default: set `production` on a server, `development` or `test` locally. The API refuses to start when it is missing, or when it is not `production` and the database or Redis is not local |
 | `DATABASE_URL` | yes | PostgreSQL connection string |
 | `REDIS_URL` | yes | Redis connection string (OTP storage, rate limits) |
 | `JWT_SECRET` | yes | at least 32 characters, different per environment |
