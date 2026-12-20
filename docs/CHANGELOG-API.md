@@ -31,6 +31,8 @@ Every pull request updates this file.
   response shape changed.
 * CI now runs `npm audit --omit=dev --audit-level=high` and fails when a production dependency
   has a high or critical advisory.
+* New tests cover each of these changes, including a production server start with a
+  half-configured MSG91 or Twilio provider (it refuses to start).
 * The seed script now requires `SEED_ADMIN_PHONE` when `NODE_ENV=production` and refuses to run
   without it. No default admin phone is created in production.
 * `POST /admin/products/import` now rejects files that are not real `.xlsx` zip workbooks, files

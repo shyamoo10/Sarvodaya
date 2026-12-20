@@ -1,3 +1,6 @@
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSmsSender } from '../src/modules/auth/sms.provider';
 
@@ -102,5 +105,60 @@ describe('OTP SMS providers', () => {
 
     await sender.sendOtp('9876543210', '123456');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('production SMS startup guard', () => {
+  const tsxCli = path.resolve(process.cwd(), 'node_modules/tsx/dist/cli.mjs');
+  const entry = path.resolve(process.cwd(), 'src/index.ts');
+
+  const startServer = (vars: NodeJS.ProcessEnv) => {
+    try {
+      return {
+        failed: false,
+        output: execFileSync(process.execPath, [tsxCli, entry], {
+          cwd: tmpdir(),
+          env: vars,
+          encoding: 'utf8',
+          stdio: 'pipe',
+          timeout: 15_000,
+        }),
+      };
+    } catch (error) {
+      return {
+        failed: true,
+        output: `${(error as { stdout?: string }).stdout ?? ''}\n${(error as { stderr?: string }).stderr ?? ''}`,
+      };
+    }
+  };
+
+  it('refuses to start in production with a half-configured MSG91 or Twilio provider', () => {
+    const base: NodeJS.ProcessEnv = {
+      ...process.env,
+      NODE_ENV: 'production',
+      CORS_ORIGINS: 'https://shop.example',
+      OTP_SMS_PROVIDER: 'MSG91',
+      MSG91_AUTH_KEY: 'test-key',
+    };
+    delete base.MSG91_TEMPLATE_ID;
+    delete base.TWILIO_ACCOUNT_SID;
+    delete base.TWILIO_AUTH_TOKEN;
+    delete base.TWILIO_FROM_NUMBER;
+
+    // MSG91 named with an auth key but no template id.
+    const msg91 = startServer(base);
+    expect(msg91.failed).toBe(true);
+    expect(msg91.output).toContain('OTP_SMS_PROVIDER');
+
+    // Twilio named with a SID and token but no sender number.
+    const twilio = {
+      ...base,
+      OTP_SMS_PROVIDER: 'TWILIO',
+      TWILIO_ACCOUNT_SID: 'AC_TEST',
+      TWILIO_AUTH_TOKEN: 'test-token',
+    };
+    const twilioResult = startServer(twilio);
+    expect(twilioResult.failed).toBe(true);
+    expect(twilioResult.output).toContain('OTP_SMS_PROVIDER');
   });
 });
