@@ -62,6 +62,10 @@ jobs:
         # npm install also honours package-lock.json when one is committed.
         run: npm install --no-audit --no-fund
 
+      - name: Audit production dependencies
+        # Fails the build when a production dependency has a high or critical advisory.
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Generate Prisma client
         run: npx prisma generate
 

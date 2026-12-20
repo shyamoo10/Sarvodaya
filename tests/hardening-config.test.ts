@@ -213,3 +213,10 @@ describe('NODE_ENV safety', () => {
     expect(isLocalServiceUrl('not a url')).toBe(false);
   });
 });
+
+describe('CI checks', () => {
+  it('audits production dependencies for high or critical advisories', () => {
+    const ci = readFileSync(path.resolve(process.cwd(), '.github/workflows/ci.yml'), 'utf8');
+    expect(ci).toContain('npm audit --omit=dev --audit-level=high');
+  });
+});

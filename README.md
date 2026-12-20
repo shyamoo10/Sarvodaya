@@ -560,8 +560,8 @@ tests/                   Vitest + Supertest integration tests
 ## Workflow
 
 * `main` is always deployable; every step is a branch plus a pull request.
-* CI must be green before merging: `npm install`, `prisma generate`, `prisma migrate deploy`,
-  `npm run typecheck`, `npm test`.
+* CI must be green before merging: `npm install`, `npm audit --omit=dev --audit-level=high`,
+  `prisma generate`, `prisma migrate deploy`, `npm run typecheck`, `npm test`.
 * `package-lock.json` is committed: the Docker build installs with `npm ci` from the lockfile,
   and CI installs from the same lockfile.
 * Every PR updates `docs/CHANGELOG-API.md`.
