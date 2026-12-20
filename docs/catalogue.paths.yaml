@@ -307,8 +307,9 @@ paths:
       tags:
       - Admin
       summary: Bulk import products from Excel
-      description: "Upload an `.xlsx` file (max 5 MB) in the multipart field `file`. Only the first worksheet\n\
-        is read, up to 5000 rows. Header names are matched case-insensitively.\n\nRequired columns: `sku`,\
+      description: "Upload a real `.xlsx` (zip) workbook, max 5 MB, in the multipart field `file`. The\n\
+        file must start with the Excel zip signature, open to at most 50 MB, and contain at most 10000\n\
+        parts. Only the first worksheet is read, up to 5000 rows. Header names are matched case-insensitively.\n\nRequired columns: `sku`,\
         \ `name`, `category`, `brand`, `unit`, `price`.\nOptional columns: `size_variant`, `stock`, `description`,\
         \ `photos`.\n\n* `price` is in **rupees** and stored as paise (345.50 -> 34550)\n* `unit` is kg,\
         \ bag, piece, litre or box\n* `category` accepts a slug (`tmt-bars`), a name (`TMT Bars`), a path\n\
@@ -343,7 +344,7 @@ paths:
                     data:
                       $ref: '#/components/schemas/ImportReport'
         '400':
-          description: 'INVALID_IMPORT_FILE: missing file, not .xlsx, unreadable, or missing columns. Nothing is imported.'
+          description: 'INVALID_IMPORT_FILE: missing file, not .xlsx, bad or oversized zip, too many rows, unreadable, or missing columns. Nothing is imported.'
           content:
             application/json:
               schema:

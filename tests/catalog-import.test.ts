@@ -156,6 +156,59 @@ describe('POST /admin/products/import', () => {
     expect(garbage.body.error.code).toBe('INVALID_IMPORT_FILE');
   });
 
+  it('rejects a non-zip file and a zip with no directory', async () => {
+    const plain = await upload(Buffer.from('this is not a workbook'), 'products.xlsx');
+    expect(plain.status).toBe(400);
+    expect(plain.body.error.code).toBe('INVALID_IMPORT_FILE');
+    expect(plain.body.error.message).toContain('zip signature');
+
+    const fakeZip = await upload(Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0x00]), 'products.xlsx');
+    expect(fakeZip.status).toBe(400);
+    expect(fakeZip.body.error.code).toBe('INVALID_IMPORT_FILE');
+    expect(fakeZip.body.error.message).toContain('zip directory');
+  });
+
+  it('rejects a workbook whose unzipped size is over 50 MB', async () => {
+    // A valid zip skeleton whose central directory declares one entry that
+    // would inflate past the cap. ExcelJS is never called for it.
+    const name = Buffer.from('a');
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt32LE(50 * 1024 * 1024 + 1, 24);
+    central.writeUInt16LE(name.length, 28);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(1, 8);
+    eocd.writeUInt16LE(1, 10);
+    eocd.writeUInt32LE(central.length + name.length, 12);
+    eocd.writeUInt32LE(local.length + name.length, 16);
+    const bomb = Buffer.concat([local, name, central, name, eocd]);
+
+    const response = await upload(bomb);
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('INVALID_IMPORT_FILE');
+    expect(response.body.error.message).toContain('too large when unzipped');
+  });
+
+  it('rejects a sheet with more than 5000 data rows', async () => {
+    const ExcelJS = (await import('exceljs')).default;
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Products');
+    sheet.addRow(['sku', 'name', 'category', 'brand', 'unit', 'price']);
+    for (let row = 0; row <= 5000; row += 1) {
+      sheet.addRow([`IMP-${row}`, 'Cement Bag', 'TMT Bars', 'ACC', 'bag', 100]);
+    }
+    const buffer = Buffer.from((await workbook.xlsx.writeBuffer()) as ArrayBuffer);
+
+    const response = await upload(buffer);
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('INVALID_IMPORT_FILE');
+    expect(response.body.error.message).toContain('at most 5000');
+    await expect(prisma.product.count()).resolves.toBe(0);
+  }, 30_000);
+
   it('is admin only', async () => {
     const { token: customerToken } = await signUpOrLogin('9876500060', {
       accountType: AccountType.CUSTOMER,

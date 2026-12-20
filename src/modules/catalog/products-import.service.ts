@@ -21,6 +21,99 @@ export type ImportReport = {
 };
 
 const MAX_ROWS = 5000;
+/** Upper bound for the unzipped workbook, to stop zip bombs and huge files. */
+const MAX_UNZIPPED_BYTES = 50 * 1024 * 1024;
+const MAX_ZIP_ENTRIES = 10_000;
+const ZIP_SIGNATURE = 0x04034b50;
+const ZIP_CENTRAL_SIGNATURE = 0x02014b50;
+const ZIP_END_SIGNATURE = 0x06054b50;
+
+/**
+ * Checks the archive before ExcelJS inflates it.
+ *
+ * An .xlsx file is a ZIP archive. The upload must start with the ZIP local
+ * header signature, the central directory must be readable, and the total
+ * declared unzipped size of all entries is capped. ZIP64 archives are refused
+ * because their real sizes need 64-bit fields that this check does not read.
+ */
+function validateXlsxArchive(buffer: Buffer): void {
+  if (buffer.length < 4 || buffer.readUInt32LE(0) !== ZIP_SIGNATURE) {
+    throw new ApiError(
+      400,
+      ErrorCode.INVALID_IMPORT_FILE,
+      'The uploaded file is not a valid .xlsx workbook (missing the Excel zip signature)',
+    );
+  }
+
+  // The end-of-central-directory record is at the end of the file, after at
+  // most a 64 KB comment.
+  const minOffset = Math.max(0, buffer.length - 22 - 0xffff);
+  let eocd = -1;
+  for (let offset = buffer.length - 22; offset >= minOffset; offset -= 1) {
+    if (buffer.readUInt32LE(offset) === ZIP_END_SIGNATURE) {
+      eocd = offset;
+      break;
+    }
+  }
+  if (eocd < 0) {
+    throw new ApiError(
+      400,
+      ErrorCode.INVALID_IMPORT_FILE,
+      'The uploaded file is not a valid .xlsx workbook (the zip directory is missing)',
+    );
+  }
+
+  const totalEntries = buffer.readUInt16LE(eocd + 10);
+  const centralOffset = buffer.readUInt32LE(eocd + 16);
+  if (totalEntries === 0xffff || centralOffset === 0xffffffff) {
+    throw new ApiError(
+      400,
+      ErrorCode.INVALID_IMPORT_FILE,
+      'The workbook archive is too large to import',
+    );
+  }
+  if (totalEntries > MAX_ZIP_ENTRIES) {
+    throw new ApiError(
+      400,
+      ErrorCode.INVALID_IMPORT_FILE,
+      'The workbook contains too many parts to import',
+    );
+  }
+
+  let offset = centralOffset;
+  let totalUnzipped = 0;
+  for (let entry = 0; entry < totalEntries; entry += 1) {
+    if (offset + 46 > buffer.length || buffer.readUInt32LE(offset) !== ZIP_CENTRAL_SIGNATURE) {
+      throw new ApiError(
+        400,
+        ErrorCode.INVALID_IMPORT_FILE,
+        'The uploaded file is not a valid .xlsx workbook (damaged zip directory)',
+      );
+    }
+    const compressedSize = buffer.readUInt32LE(offset + 20);
+    const uncompressedSize = buffer.readUInt32LE(offset + 24);
+    const nameLength = buffer.readUInt16LE(offset + 28);
+    const extraLength = buffer.readUInt16LE(offset + 30);
+    const commentLength = buffer.readUInt16LE(offset + 32);
+
+    if (uncompressedSize === 0xffffffff || compressedSize === 0xffffffff) {
+      throw new ApiError(
+        400,
+        ErrorCode.INVALID_IMPORT_FILE,
+        'The workbook archive is too large to import',
+      );
+    }
+    totalUnzipped += uncompressedSize;
+    if (totalUnzipped > MAX_UNZIPPED_BYTES) {
+      throw new ApiError(
+        400,
+        ErrorCode.INVALID_IMPORT_FILE,
+        'The workbook is too large when unzipped (limit 50 MB)',
+      );
+    }
+    offset += 46 + nameLength + extraLength + commentLength;
+  }
+}
 
 /** Columns without a match in this list fall back to the canonical header name. */
 const HEADER_ALIASES: Record<string, string> = {
@@ -182,6 +275,8 @@ function toUnitEnum(value: string): ProductUnit {
  * hidden after an update.
  */
 export async function importProductsFromWorkbook(buffer: Buffer): Promise<ImportReport> {
+  validateXlsxArchive(buffer);
+
   const workbook = new ExcelJS.Workbook();
   try {
     // exceljs pins an older Buffer type than @types/node 22; both describe the
