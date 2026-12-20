@@ -90,7 +90,6 @@ schemas:
     - expiresAt
     - expiresInSeconds
     - resendAfterSeconds
-    - isNewUser
     properties:
       otpRequestId:
         type: string
@@ -107,9 +106,6 @@ schemas:
       resendAfterSeconds:
         type: integer
         example: 60
-      isNewUser:
-        type: boolean
-        description: True when verify needs accountType and name.
       devOtp:
         type: string
         description: Development and test only. Never present in production.

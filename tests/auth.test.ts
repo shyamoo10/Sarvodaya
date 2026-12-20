@@ -16,7 +16,7 @@ describe('POST /auth/otp/request', () => {
     expect(response.status).toBe(200);
     expect(response.body.success).toBe(true);
     expect(response.body.data.phone).toBe(PHONE);
-    expect(response.body.data.isNewUser).toBe(true);
+    expect(response.body.data).not.toHaveProperty('isNewUser');
     expect(response.body.data.expiresInSeconds).toBe(300);
     expect(response.body.data.devOtp).toBe(TEST_OTP);
     expect(response.headers['x-request-id']).toBeTruthy();
@@ -25,6 +25,21 @@ describe('POST /auth/otp/request', () => {
     const stored = await redis.get(`otp:${PHONE}`);
     expect(stored).toBeTruthy();
     expect(stored).not.toContain(TEST_OTP);
+  });
+
+  it('does not reveal whether a phone already has an account', async () => {
+    await createCustomer(PHONE);
+
+    const existing = await api().post(`${API}/auth/otp/request`).send({ phone: PHONE });
+    const fresh = await api()
+      .post(`${API}/auth/otp/request`)
+      .send({ phone: '9876500009' });
+
+    expect(existing.status).toBe(200);
+    expect(fresh.status).toBe(200);
+    expect(Object.keys(existing.body.data).sort()).toEqual(Object.keys(fresh.body.data).sort());
+    expect(existing.body.data).not.toHaveProperty('isNewUser');
+    expect(fresh.body.data).not.toHaveProperty('isNewUser');
   });
 
   it('rejects an invalid phone number with a stable validation code', async () => {

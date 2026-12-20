@@ -14,7 +14,6 @@ export type RequestOtpResult = {
   expiresAt: string;
   expiresInSeconds: number;
   resendAfterSeconds: number;
-  isNewUser: boolean;
   devOtp?: string;
 };
 
@@ -75,7 +74,6 @@ export async function requestOtp(input: {
     expiresAt: expiresAt.toISOString(),
     expiresInSeconds: env.otp.ttlSeconds,
     resendAfterSeconds: env.otp.resendCooldownSeconds,
-    isNewUser: !existing,
     ...(env.otp.fixedOtpEnabled ? { devOtp: otp } : {}),
   };
 }

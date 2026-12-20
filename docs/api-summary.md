@@ -19,7 +19,7 @@ All money is integer **paise** (`23700` = ₹237.00). Send `Authorization: Beare
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| POST | `/auth/otp/request` | `{ phone }` → `isNewUser`, `resendAfterSeconds`, and `devOtp` outside production |
+| POST | `/auth/otp/request` | `{ phone }` → `resendAfterSeconds`, and `devOtp` outside production; the same answer for new and existing phones (no `isNewUser`) |
 | POST | `/auth/otp/verify` | `{ phone, otp, accountType?, name? }` — `accountType` + `name` only for a new account |
 | POST | `/auth/logout` | revokes every token for the account (all devices) |
 | GET | `/auth/me` | the account behind the token |

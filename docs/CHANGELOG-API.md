@@ -5,6 +5,22 @@ Every pull request updates this file.
 
 ---
 
+## Security hardening follow-up
+
+**Branch:** `security-hardening`
+**Version:** v1.5.1
+
+### Changed responses
+
+* `POST /api/v1/auth/otp/request` no longer returns `isNewUser`. The response now has the same
+  fields for a new phone number and an existing one, so it does not reveal whether an account
+  exists. `otpRequestId`, `phone`, `expiresAt`, `expiresInSeconds`, `resendAfterSeconds` and
+  `devOtp` (outside production only) are unchanged. `POST /api/v1/auth/otp/verify` still returns
+  `isNewUser`.
+* `docs/schemas.openapi.yaml` (`OtpRequestResult`) and `docs/api.paths.yaml` are updated to match.
+
+---
+
 ## Security hardening
 
 **Branch:** `security-hardening`
