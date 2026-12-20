@@ -1,8 +1,10 @@
 import express, { type ErrorRequestHandler } from 'express';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { env } from '../src/config/env';
 import { createRateLimit } from '../src/middleware/rate-limit';
+import { logger } from '../src/lib/logger';
+import { redis } from '../src/lib/redis';
 import { app, API, auth } from './helpers';
 import { readyBuyer } from './order-helpers';
 
@@ -33,6 +35,35 @@ describe('rate limits', () => {
     expect(third.body.error.code).toBe('RATE_LIMITED');
     expect(third.body.error.details.retryAfterSeconds).toBeGreaterThan(0);
     expect(Number(third.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
+  it('fails open and logs an error when Redis is unavailable', async () => {
+    const testApp = express();
+    testApp.set('trust proxy', 1);
+    testApp.use(createRateLimit({ name: 'fail-open-test', windowSeconds: 60, max: 1 }));
+    testApp.get('/ping', (_req, res) => {
+      res.json({ ok: true });
+    });
+    testApp.use(errorEnvelope);
+
+    const evalSpy = vi
+      .spyOn(redis, 'eval')
+      .mockRejectedValueOnce(new Error('Redis connection refused'));
+    const errorSpy = vi.spyOn(logger, 'error');
+
+    const response = await request(testApp).get('/ping');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ ok: true });
+    expect(evalSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy).toHaveBeenCalled();
+    const [context, message] = errorSpy.mock.calls[0] as [Record<string, unknown>, string];
+    expect(context.limiter).toBe('fail-open-test');
+    expect(String(context.err)).toContain('Redis connection refused');
+    expect(message).toContain('Rate limit store unavailable');
+
+    evalSpy.mockRestore();
+    errorSpy.mockRestore();
   });
 
   it('limits all /api/v1 routes per IP with the general limit', async () => {

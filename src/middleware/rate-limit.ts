@@ -2,6 +2,7 @@ import type { RequestHandler } from 'express';
 import { env } from '../config/env';
 import { ErrorCode } from '../config/error-codes';
 import { redis } from '../lib/redis';
+import { logger } from '../lib/logger';
 import { ApiError } from '../lib/http';
 
 /**
@@ -31,12 +32,25 @@ export function createRateLimit(options: RateLimitOptions): RequestHandler {
     void (async () => {
       const ip = req.ip ?? req.socket.remoteAddress ?? 'unknown';
       const key = `ratelimit:${options.name}:${ip}`;
-      const [countRaw, ttlRaw] = (await redis.eval(
-        INCREMENT_SCRIPT,
-        1,
-        key,
-        String(options.windowSeconds),
-      )) as [number, number];
+      let result: [number, number];
+      try {
+        result = (await redis.eval(
+          INCREMENT_SCRIPT,
+          1,
+          key,
+          String(options.windowSeconds),
+        )) as [number, number];
+      } catch (error) {
+        // Fail open: an unavailable Redis must not take the whole API down.
+        // The missing limit is logged as an error so it is visible in monitoring.
+        logger.error(
+          { err: error, limiter: options.name, ip },
+          'Rate limit store unavailable; allowing request without a rate limit',
+        );
+        next();
+        return;
+      }
+      const [countRaw, ttlRaw] = result;
       const count = Number(countRaw);
       if (count > options.max) {
         const ttl = Number(ttlRaw);
@@ -53,7 +67,7 @@ export function createRateLimit(options: RateLimitOptions): RequestHandler {
         return;
       }
       next();
-    })().catch(next);
+    })();
   };
 }
 

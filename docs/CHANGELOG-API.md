@@ -26,6 +26,9 @@ Every pull request updates this file.
   OTP_DAILY_LIMIT_REACHED` with `details.retryAfterSeconds` (seconds until UTC midnight), stores
   no OTP, sends no SMS, and logs a warning. The message is "The daily limit for OTP SMS messages
   has been reached. Please try again tomorrow or contact the shop."
+* **Rate limiter fails open when Redis is down.** If the rate-limit counter cannot be read or
+  incremented, the API logs an error and allows the request instead of answering `500`. No
+  response shape changed.
 * The seed script now requires `SEED_ADMIN_PHONE` when `NODE_ENV=production` and refuses to run
   without it. No default admin phone is created in production.
 * `POST /admin/products/import` now rejects files that are not real `.xlsx` zip workbooks, files

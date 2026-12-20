@@ -11,8 +11,9 @@ the person deploying works through.
       Render, Railway, Fly.io or ECS.
 - [ ] **PostgreSQL 16** with a dedicated database and user. Keep the connection string
       private; append `?schema=public&connection_limit=10` if the pooler needs it.
-- [ ] **Redis 7** (or a managed equivalent). It holds OTPs and rate-limit counters only;
-      losing it logs people out of the OTP flow, nothing else.
+- [ ] **Redis 7** (or a managed equivalent). It holds OTPs, the daily SMS counter and rate-limit
+      counters. If it is lost, OTP login stops working; rate limits fail open (each request is
+      allowed and an error is logged), so the rest of the API keeps serving.
 - [ ] **The `pg_trgm` extension.** The search indexes need it. On most managed databases
       an admin can run `CREATE EXTENSION IF NOT EXISTS pg_trgm;`. If the deploy account
       cannot, the migration prints a notice and skips the trigram indexes: search still

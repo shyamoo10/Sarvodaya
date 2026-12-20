@@ -526,7 +526,8 @@ tests/                   Vitest + Supertest integration tests
 * **Rate limits.** Every `/api/v1` route is limited per IP (default 300 requests per 60 seconds).
   Checkout and payment routes share a stricter bucket (default 30 per 60 seconds). Over the limit:
   `429 RATE_LIMITED` with `details.retryAfterSeconds` and a `Retry-After` header. Controlled by
-  `RATE_LIMIT_*` and `PAYMENT_RATE_LIMIT_*`.
+  `RATE_LIMIT_*` and `PAYMENT_RATE_LIMIT_*`. If Redis is unavailable the limiter fails open:
+  it logs an error and lets the request through, so an outage does not stop the whole API.
 * **OTP attempts are atomic.** A Lua script claims one attempt in Redis before the code is
   compared, so parallel guesses cannot exceed `OTP_MAX_ATTEMPTS`.
 * **Logout revokes tokens.** `POST /auth/logout` increments `User.tokenVersion`; every token
